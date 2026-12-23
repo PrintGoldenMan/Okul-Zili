@@ -78,6 +78,10 @@ class LinuxUpdateTests(unittest.TestCase):
                 info = tarfile.TarInfo(name)
                 info.size = len(content)
                 tar.addfile(info, io.BytesIO(content))
+
+        def wait_ready():       # zil çalarken beklenir: bu sırada çalışan programın dosyası hâlâ eskisi olmalı
+            with open(exe, "rb") as f:
+                self.assertEqual(f.read(), b"eski")
         made = []
         real_mkdtemp = tempfile.mkdtemp
 
@@ -89,7 +93,8 @@ class LinuxUpdateTests(unittest.TestCase):
                 mock.patch.object(updater.tempfile, "mkdtemp", mkdtemp), \
                 mock.patch.object(updater, "mark_updating"), mock.patch.object(updater.subprocess, "Popen") as popen:
             try:
-                return updater._prepare_linux({"linux": "https://ornek/paket.tar.gz", "version": "9.9"}), popen
+                return updater._prepare_linux({"linux": "https://ornek/paket.tar.gz", "version": "9.9"},
+                                              wait_ready=wait_ready), popen
             finally:
                 self.assertFalse(os.path.exists(made[0]))            # indirilen paket silindi
                 self.assertFalse(os.path.exists(exe + ".yeni"))

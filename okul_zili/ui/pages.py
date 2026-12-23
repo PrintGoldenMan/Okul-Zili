@@ -14,7 +14,7 @@ from ..config import BELL_NAMES
 from ..turkish import long_date
 from . import dialogs, theme
 from .icons import icon
-from .widgets import Card
+from .widgets import Card, Scroll, elide
 
 
 def put(widget, **kw):
@@ -27,6 +27,18 @@ def put(widget, **kw):
 
 
 _NONE = object()
+
+
+def on_width(frame, fn):
+    """Kutunun genişliği değişince fn(ölçeklenmemiş genişlik) çağrılır (yazılar genişliğe göre sarılsın)."""
+    last = [0]
+
+    def changed(event):
+        width = int(event.width / frame._get_widget_scaling())
+        if abs(width - last[0]) > 4:
+            last[0] = width
+            fn(width)
+    frame.bind("<Configure>", changed, add="+")
 
 
 MAX_LATER = 7      # ana ekrandaki «Sonrakiler» listesinin en çok satırı
@@ -65,7 +77,7 @@ class Page(ctk.CTkFrame):
                                          text_color=theme.MUTED, anchor="w")
             self.subtitle.grid(row=1, column=0, sticky="w")
         if self.SCROLL:
-            self.body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+            self.body = Scroll(self, fg_color="transparent")
             self.body.grid(row=1, column=0, sticky="nsew", padx=(14, 8), pady=(4, 8))
         else:
             self.body = ctk.CTkFrame(self, fg_color="transparent")
@@ -90,6 +102,7 @@ class HomePage(Page):
     def build(self, b):
         self.grid_rowconfigure(0, weight=0)
         self._compact = None
+        self._tiny = False
         self._later_count = 3
         b.grid_rowconfigure(1, weight=1)
 
@@ -147,6 +160,8 @@ class HomePage(Page):
         self.later_body = later.body
         self.later_body.grid_columnconfigure(2, weight=1)
         self.later_body.grid_columnconfigure(9, weight=0)
+        self._later_width = 200
+        on_width(later, self._set_later_width)
         self.later_rows = []
         for i in range(MAX_LATER):
             row = (ctk.CTkLabel(later.body, text="", font=theme.font(18, "bold"), width=62, anchor="w"),
@@ -195,9 +210,14 @@ class HomePage(Page):
                 for w in row:
                     w.grid() if i < count else w.grid_remove()
             self.update_page(clock.now())
+        tiny = room < 480        # en küçük pencere ve uyarı şeridi birlikte: başlık satırı da kaldırılır
+        if tiny != self._tiny:
+            self._tiny = tiny
+            self.day_title.grid_remove() if tiny else self.day_title.grid()
         if compact == self._compact:
             return
         self._compact = compact
+        self.next_left.configure(font=theme.font(18 if compact else 22, "bold"))
         self.clock_lbl.configure(font=ctk.CTkFont(size=46 if compact else 72, weight="bold"))
         self.status_lbl.configure(font=theme.font(21 if compact else 26, "bold"))
         self.next_time.configure(font=theme.font(38 if compact else 60, "bold"))
@@ -212,10 +232,7 @@ class HomePage(Page):
         self.actions.master.winfo_children()[1].grid_configure(pady=8 if compact else 14)
         self.clock_lbl.master.grid_configure(pady=4 if compact else 14)
         self.body.grid_configure(pady=(10, 6) if compact else (18, 14))
-        if compact:
-            self.next_note.grid_remove()
-        else:
-            self.next_note.grid()
+        self.update_page(clock.now())
 
     def update_page(self, now):
         cfg = self.app.cfg
@@ -245,6 +262,10 @@ class HomePage(Page):
             put(self.next_chip, text=nxt.label, fg_color=theme.BELL_COLORS[nxt.kind], text_color="white")
             put(self.next_left, text=countdown(nxt, now))
             put(self.next_note, text=nxt.note)
+        # Dar düzende not yalnızca başka zil yokken (ör. «Sonraki okul günü…») gösterilir.
+        show_note = not self._compact or nxt is None
+        if show_note != bool(self.next_note.winfo_manager()):
+            self.next_note.grid() if show_note else self.next_note.grid_remove()
         events = self.app.scheduler.today_events()
         later = [e for e in events if nxt is not None and not e.off
                  and (e.minute, events.index(e)) > (nxt.minute, next(i for i, x in enumerate(events)
@@ -253,9 +274,19 @@ class HomePage(Page):
             e = later[i] if i < len(later) else None
             empty = "Bugün başka zil yok." if i == 0 and nxt is not None else ""
             put(row[0], text=e.time_str if e else "")
-            put(row[1], text=e.label if e else empty)
-            put(row[2], text=e.note if e else "")
+            put(row[1], text=elide(e.label, row[1].cget("font"), 125) if e else empty)
+            put(row[2], text=self._short_note(e.note) if e else "")
         self._update_day(cfg, now)
+
+    def _short_note(self, note):
+        """Dar pencerede not kesilmesin: önce ayrıntı («· Teneffüs (10 dk)») atılır, sonra «…» konur."""
+        font, width = self.later_rows[0][2].cget("font"), self._later_width
+        if font.measure(note) > width:
+            note = note.split(" · ")[0]
+        return elide(note, font, width)
+
+    def _set_later_width(self, width):
+        self._later_width = width - 230
 
     def _show_next_day(self, now):
         """Bugün zil kalmadıysa sonraki okul gününü söyler (saatte bir değil, gün ve ayar değişince hesaplanır)."""
@@ -308,7 +339,9 @@ class TodayPage(Page):
     TITLE = "Bugünün Zilleri"
 
     def build(self, b):
-        self.rows = []
+        self.rows = []          # bugünün zillerini gösteren satırlar
+        self.pool = []          # kurulmuş bütün satırlar (yeniden kullanılır; silip çizmek yavaştı)
+        self._note_width = 300
         self._sig = self._row_state = None
         box = ctk.CTkFrame(self.head, fg_color=theme.CARD_BG, corner_radius=14)
         box.grid(row=0, column=1, rowspan=2, sticky="e")
@@ -320,9 +353,14 @@ class TodayPage(Page):
         card.grid(row=0, column=0, sticky="nsew")
         card.grid_columnconfigure(0, weight=1)
         card.grid_rowconfigure(0, weight=1)
-        self.list = ctk.CTkScrollableFrame(card, fg_color="transparent")
+        self.list = Scroll(card, fg_color="transparent")
         self.list.grid(row=0, column=0, sticky="nsew", padx=8, pady=10)
         self.list.grid_columnconfigure(0, weight=1)
+        self.empty_lbl = ctk.CTkLabel(self.list, text="", text_color=theme.MUTED, font=theme.font(19),
+                                      justify="center")
+        self.empty_lbl.grid(row=0, column=0, pady=60, sticky="ew")
+        self.empty_lbl.grid_remove()
+        on_width(card, self._fit)
 
     def refresh(self):
         self.auto_var.set(self.app.cfg.get("auto_ring", True))
@@ -363,45 +401,64 @@ class TodayPage(Page):
         return text + (f" · Program: {profile}" if profile else "")
 
     def _rebuild(self, events):
-        for w in self.rows:
-            w.destroy()
         self.rows = []
+        put(self.empty_lbl, text="")
+        self.empty_lbl.grid_remove()
         if not events:
+            for row in self.pool:
+                row.grid_remove()
+            self.list.to_top()
             today = clock.today()
             holiday = schedule.holiday_name(self.app.cfg, today)
             text = (f"Bugün tatil: {holiday}" if holiday else "Bugün okul günü değil.") + "\nZil çalmayacak."
             nxt = schedule.next_school_day(self.app.cfg, today)
             if nxt:
                 text += f"\n\nSonraki okul günü: {long_date(nxt[0])}\nİlk zil: {nxt[1].time_str}"
-            lbl = ctk.CTkLabel(self.list, text=text, text_color=theme.MUTED, font=theme.font(19), justify="center")
-            lbl.grid(row=0, column=0, pady=60, sticky="ew")
-            self.rows.append(lbl)
+            put(self.empty_lbl, text=text)
+            self.empty_lbl.grid()
             return
         for i, e in enumerate(events):
-            row = ctk.CTkFrame(self.list, corner_radius=10)
-            row.grid(row=i, column=0, sticky="ew", pady=2, padx=4)
-            row.grid_columnconfigure(3, weight=1)
-            mark = ctk.CTkLabel(row, text="", width=26)
-            mark.grid(row=0, column=0, padx=(10, 2), pady=8)
-            time = ctk.CTkLabel(row, text=e.time_str, font=theme.font(18, "bold"), width=64)
-            time.grid(row=0, column=1)
-            chip = ctk.CTkLabel(row, text=e.label, width=132, height=30, corner_radius=8, font=theme.font(14, "bold"))
-            chip.grid(row=0, column=2, padx=10)
-            note = ctk.CTkLabel(row, text="", anchor="w", font=theme.font(15))
-            note.grid(row=0, column=3, sticky="ew")
-            btn = None
-            if e.off in ("", "Bugün kapalı"):
-                btn = ctk.CTkButton(row, text="Geri aç" if e.off else "Bugün çalma", width=112, height=32,
-                                    font=theme.font(14), command=lambda e=e: self.window.toggle_bell_today(e),
-                                    **theme.OUTLINE)
-                btn.grid(row=0, column=4, padx=(6, 10))
-            row._parts = (mark, time, chip, note, btn)
+            if i == len(self.pool):
+                self.pool.append(self._new_row(i))
+            row = self.pool[i]
             row._event = e
+            _, time, chip, _, btn = row._parts
+            put(time, text=e.time_str)
+            put(chip, text=e.label)
+            put(btn, text="Geri aç" if e.off else "Bugün çalma")
+            btn.grid() if e.off in ("", "Bugün kapalı") else btn.grid_remove()
+            row.grid()
             self.rows.append(row)
+        for row in self.pool[len(events):]:
+            row.grid_remove()
+
+    def _new_row(self, i):
+        row = ctk.CTkFrame(self.list, corner_radius=10)
+        row.grid(row=i + 1, column=0, sticky="ew", pady=2, padx=4)
+        row.grid_columnconfigure(3, weight=1)
+        mark = ctk.CTkLabel(row, text="", width=26)
+        mark.grid(row=0, column=0, padx=(10, 2), pady=8)
+        time = ctk.CTkLabel(row, text="", font=theme.font(18, "bold"), width=64)
+        time.grid(row=0, column=1)
+        chip = ctk.CTkLabel(row, text="", width=132, height=30, corner_radius=8, font=theme.font(14, "bold"))
+        chip.grid(row=0, column=2, padx=10)
+        note = ctk.CTkLabel(row, text="", anchor="w", justify="left", font=theme.font(15),
+                            wraplength=self._note_width)
+        note.grid(row=0, column=3, sticky="ew")
+        btn = ctk.CTkButton(row, text="", width=112, height=32, font=theme.font(14),
+                            command=lambda: self.window.toggle_bell_today(row._event), **theme.OUTLINE)
+        btn.grid(row=0, column=4, padx=(6, 10))
+        row._parts = (mark, time, chip, note, btn)
+        return row
+
+    def _fit(self, width):
+        self._note_width = max(120, width - 420)
+        for row in self.pool:
+            row._parts[3].configure(wraplength=self._note_width)
 
     def _style(self, nxt, silent):
         sched = self.app.scheduler
-        rows = [r for r in self.rows if hasattr(r, "_event")]
+        rows = self.rows
         state = (nxt.key if nxt else None, silent, tuple(sched.was_fired(r._event) for r in rows))
         if state == self._row_state:
             return
@@ -412,17 +469,17 @@ class TodayPage(Page):
             done = sched.was_fired(e)
             is_next = nxt is not None and e.key == nxt.key
             grey = done or bool(e.off) or silent
-            row.configure(fg_color=theme.ROW_NEXT if is_next else (theme.ROW_ALT if i % 2 else "transparent"))
-            time.configure(text_color=theme.MUTED if grey else theme.TEXT)
-            note.configure(text_color=theme.MUTED if grey else theme.TEXT,
+            put(row, fg_color=theme.ROW_NEXT if is_next else (theme.ROW_ALT if i % 2 else "transparent"))
+            put(time, text_color=theme.MUTED if grey else theme.TEXT)
+            put(note, text_color=theme.MUTED if grey else theme.TEXT,
                            text=f"{e.off} – {e.note}" if e.off else
                            (f"{e.note}  ·  SIRADAKİ" if is_next else e.note))
-            chip.configure(fg_color=theme.DONE_CHIP if grey else theme.BELL_COLORS[e.kind],
+            put(chip, fg_color=theme.DONE_CHIP if grey else theme.BELL_COLORS[e.kind],
                            text_color=theme.DONE_CHIP_TEXT if grey else "white")
-            mark.configure(image=icon("bell_off", 18, theme.MUTED) if e.off else
+            put(mark, image=icon("bell_off", 18, theme.MUTED) if e.off else
                            icon("check", 18, theme.MUTED) if done else
                            icon("bell", 18, theme.BELL_COLORS[e.kind]))
-            if btn is not None and done:
+            if done:
                 btn.grid_remove()
         if nxt is not None and rows:
             idx = next((i for i, r in enumerate(rows) if r._event.key == nxt.key), 0)
@@ -519,7 +576,10 @@ class HistoryPage(Page):
     SUBTITLE = "Hangi zil çaldı, hangisi neden çalmadı?"
 
     def build(self, b):
-        self.day = clock.today()
+        self.day = self._today = clock.today()
+        self.pool = []          # satırlar yeniden kullanılır
+        self._note_width = 400
+        self._fonts = {False: theme.font(15), True: theme.font(15, "bold")}
         self._sig = None
         nav = ctk.CTkFrame(b, fg_color=theme.CARD_BG, corner_radius=18)
         nav.grid(row=0, column=0, sticky="ew")
@@ -540,9 +600,14 @@ class HistoryPage(Page):
         card.grid(row=1, column=0, sticky="nsew", pady=(14, 0))
         card.grid_columnconfigure(0, weight=1)
         card.grid_rowconfigure(0, weight=1)
-        self.list = ctk.CTkScrollableFrame(card, fg_color="transparent")
+        self.list = Scroll(card, fg_color="transparent")
         self.list.grid(row=0, column=0, sticky="nsew", padx=8, pady=10)
         self.list.grid_columnconfigure(0, weight=1)
+        self.empty_lbl = ctk.CTkLabel(self.list, text="", text_color=theme.MUTED, font=theme.font(19),
+                                      justify="center")
+        self.empty_lbl.grid(row=0, column=0, pady=60, sticky="ew")
+        self.empty_lbl.grid_remove()
+        on_width(card, self._fit)
 
     def refresh(self):
         self._sig = None
@@ -554,11 +619,15 @@ class HistoryPage(Page):
 
     def update_page(self, now):
         today = now.date()
-        if self._sig is not None and self._sig[1] != today and self.day == self._sig[1]:
-            self.day = today        # sayfa açıkken gün değişti: bugün gösterilmeye devam edilsin
+        if self._today != today:
+            if self.day == self._today:
+                self.day = today        # gün değişti: bugün gösterilmeye devam edilsin
+            self._today = today
         sig = (self.day, today, self.app.history.version)
         if sig == self._sig:
             return
+        if self._sig is None or self._sig[0] != self.day:
+            self.list.to_top()
         self._sig = sig
         self._draw_day(today)
 
@@ -578,31 +647,51 @@ class HistoryPage(Page):
         if bad:
             parts.append(f"{bad} zil kaçırıldı")
         self.sum_lbl.configure(text=" · ".join(parts), text_color=theme.DANGER_TEXT if bad else theme.MUTED)
-        for w in self.list.winfo_children():
-            w.destroy()
         if not items:
-            ctk.CTkLabel(self.list, text="Bu gün için kayıt yok.", font=theme.font(18),
-                         text_color=theme.MUTED).grid(row=0, column=0, pady=60)
-            return
+            put(self.empty_lbl, text="Bu gün için kayıt yok.")
+            self.empty_lbl.grid()
+        else:
+            self.empty_lbl.grid_remove()
         for i, r in enumerate(items):
+            if i == len(self.pool):
+                self.pool.append(self._new_row(i))
             _, text, good = history.STATUS[r["status"]]
-            row = ctk.CTkFrame(self.list, corner_radius=10, fg_color=theme.ROW_ALT if i % 2 else "transparent")
-            row.grid(row=i, column=0, sticky="ew", padx=4, pady=2)
-            row.grid_columnconfigure(3, weight=1)
             off = r["status"] == "off"
             img = ("bell_off", theme.MUTED) if off else ("check", theme.SUCCESS_TEXT) if good else \
                 ("warning", theme.DANGER_TEXT)
             if r["status"] == "stopped":
                 img = ("stop", theme.MUTED)
-            ctk.CTkLabel(row, text="", image=icon(img[0], 20, img[1]), width=28).grid(row=0, column=0, padx=(10, 4),
-                                                                                     pady=8)
-            ctk.CTkLabel(row, text=r["time"], font=theme.font(18, "bold"), width=64).grid(row=0, column=1)
-            ctk.CTkLabel(row, text=r["label"], font=theme.font(15), width=190, anchor="w").grid(row=0, column=2,
-                                                                                              padx=10)
-            reason = f": {r['reason']}" if r.get("reason") else ""
-            ctk.CTkLabel(row, text=text + reason, font=theme.font(15, "bold" if not good else "normal"), anchor="w",
-                         text_color=theme.MUTED if off else theme.TEXT if good else theme.DANGER_TEXT).grid(
-                row=0, column=3, sticky="ew", padx=(0, 10))
+            row = self.pool[i]
+            mark, time, label, note = row._parts
+            put(mark, image=icon(img[0], 20, img[1]))
+            put(time, text=r["time"])
+            put(label, text=elide(r["label"], self._fonts[False], 185))
+            put(note, text=text + (f": {r['reason']}" if r.get("reason") else ""), font=self._fonts[not good],
+                text_color=theme.MUTED if off else theme.TEXT if good else theme.DANGER_TEXT)
+            row.grid()
+        for row in self.pool[len(items):]:
+            row.grid_remove()
+
+    def _new_row(self, i):
+        row = ctk.CTkFrame(self.list, corner_radius=10, fg_color=theme.ROW_ALT if i % 2 else "transparent")
+        row.grid(row=i + 1, column=0, sticky="ew", padx=4, pady=2)
+        row.grid_columnconfigure(3, weight=1)
+        mark = ctk.CTkLabel(row, text="", width=28)
+        mark.grid(row=0, column=0, padx=(10, 4), pady=8)
+        time = ctk.CTkLabel(row, text="", font=theme.font(18, "bold"), width=64)
+        time.grid(row=0, column=1)
+        label = ctk.CTkLabel(row, text="", font=self._fonts[False], width=190, anchor="w")
+        label.grid(row=0, column=2, padx=10)
+        note = ctk.CTkLabel(row, text="", font=self._fonts[False], anchor="w", justify="left",
+                            wraplength=self._note_width)
+        note.grid(row=0, column=3, sticky="ew", padx=(0, 10))
+        row._parts = (mark, time, label, note)
+        return row
+
+    def _fit(self, width):
+        self._note_width = max(120, width - 370)
+        for row in self.pool:
+            row._parts[3].configure(wraplength=self._note_width)
 
 
 # -- Yardım -----------------------------------------------------------------------------------------------
@@ -653,8 +742,32 @@ class HelpPage(Page):
     SCROLL = True
 
     def build(self, b):
+        self._sig = None
+
+    def refresh(self):
+        """Adımlar ayarlara uyar: ör. tören düğmeleri gizliyse nasıl açılacağı anlatılır."""
+        cfg = self.app.cfg
+        cer = cfg.get("ceremony") or {}
+        sig = (cer.get("show", True), cer.get("confirm", True), cfg.get("tray_on_close", True))
+        if sig == self._sig:
+            return
+        self._sig = sig
+        b = self.body
+        for w in b.winfo_children():
+            w.destroy()
         self.cards = []
         for i, item in enumerate(HELP):
+            item = list(item)
+            if item[1] == "flag" and not sig[0]:
+                item[2:] = [["[Ayarlar]'da [Zil Sesleri]'ni açın.",
+                             "En altta [Ana ekranda tören düğmeleri görünsün]'ü işaretleyip [Kaydet]'e basın.",
+                             "[Ana Ekran]'da kırmızı [İstiklal Marşı] düğmesine basın."],
+                            "Zil Sesleri ayarlarına git", "settings:Zil Sesleri"]
+            elif item[1] == "flag" and not sig[1]:
+                item[2] = [s for s in item[2] if "Evet, başlat" not in s]
+            elif item[1] == "power" and not sig[2]:
+                item[2] = ["Pencereyi kapatmak programı da kapatır: ziller ÇALMAZ.",
+                           "Ziller çalsın istiyorsanız pencereyi kapatmayın, simge durumuna küçültün."]
             self._card(b, i, *item)
         foot = Card(b, "Yine de olmadı mı?", corner_radius=16)
         foot.grid(row=len(HELP), column=0, sticky="ew", padx=8, pady=(14, 8))

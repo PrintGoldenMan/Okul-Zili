@@ -6,6 +6,7 @@ Ekran yoksa (ör. sanal ekransız Linux) atlanır. CI'da Windows'ta doğrudan, L
 import os
 import shutil
 import tempfile
+import time
 import unittest
 
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -140,6 +141,63 @@ class UISmokeTests(unittest.TestCase):
             self.assertTrue(self.win.show_page("home"))
         self.assertEqual(self.app.cfg["school_name"], "Yeni Okul")
         self.app.update_config(school_name="Deneme Okulu")
+
+    def test_invalid_field_does_not_hide_other_changes(self):
+        from unittest import mock
+        self.app.update_config(school_name="")
+        s = self._settings_page()
+        s.cfg["master_volume"] = 33                          # başka bir bölümde değişiklik
+        with mock.patch("okul_zili.ui.dialogs.askyesnocancel", return_value=None) as ask:
+            self.assertFalse(self.win.show_page("home"))
+        ask.assert_called_once()
+        s._cancel_without_prompt()
+        self.app.update_config(school_name="Deneme Okulu")
+
+    def test_second_shift_keeps_its_own_mode(self):
+        self.app.update_config(level="gelismis", second_shift=dict(
+            self.app.cfg["second_shift"], enabled=True, schedule_mode="manual",
+            manual_lessons=[["16:30", "17:10"], ["17:20", "18:00"]]))
+        s = self._settings_page()
+        s._ensure_built("Ders Saatleri")
+        s._save()
+        self.assertEqual(self.app.cfg["second_shift"]["schedule_mode"], "manual")
+        self.app.update_config(level="basit", second_shift=dict(
+            self.app.cfg["second_shift"], enabled=False, schedule_mode="auto", manual_lessons=[]))
+
+    def test_help_link_opens_tab_without_changing_level(self):
+        self.app.update_config(level="kolay")
+        self.win.go("settings:Ders Saatleri")
+        end = time.monotonic() + 2           # sekme, sayfa ekrana gelince değişir
+        while self.win._settings.tabs.get() != "Ders Saatleri" and time.monotonic() < end:
+            self.win.update()
+        s = self.win._settings
+        self.assertEqual(s.tabs.get(), "Ders Saatleri")
+        self.assertTrue(self.win.show_page("home"))          # sorulmadan çıkılır
+        self.assertEqual(self.app.cfg["level"], "kolay")
+        self.app.update_config(level="basit")
+
+    def test_wheel_scrolls_and_short_list_is_visible(self):
+        import datetime as dt
+        day = dt.date.today()
+        for i in range(60):
+            self.app.history.add(day, "09:00", f"Zil {i}", "ogretmen", "rang")
+        self.win.show_page("history")
+        page = self.win.pages["history"]
+        for _ in range(5):
+            self.win.update()
+        canvas = page.list._parent_canvas
+        label = page.pool[3]._parts[3]
+        for _ in range(5):
+            label._label.event_generate("<Button-5>")
+        self.win.update()
+        self.assertGreater(canvas.yview()[0], 0)
+        page._move(-30)                                       # kayıt olmayan gün
+        for _ in range(5):
+            self.win.update()
+        self.assertEqual(canvas.yview()[0], 0)
+        self.assertTrue(page.empty_lbl.winfo_viewable())
+        page._move(30)
+        self.win.show_page("home")
 
     def test_reset_keeps_school(self):
         from unittest import mock

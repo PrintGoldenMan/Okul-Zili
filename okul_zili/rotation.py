@@ -91,6 +91,9 @@ def remove_from_pools(cfg: dict, sound_id: str) -> None:
     for bell in cfg.get("bells", {}).values():
         rot = bell.get("rotation")
         if isinstance(rot, dict):
-            rot["pool"] = [s for s in rot.get("pool") or [] if s != sound_id]
+            before = rot.get("pool") or []
+            rot["pool"] = [s for s in before if s != sound_id]
+            if before and not rot["pool"]:
+                rot["enabled"] = False      # havuz boş kaldı: zilin kendi sesi çalar
             if rot.get("current") == sound_id:
                 rot["current"] = ""

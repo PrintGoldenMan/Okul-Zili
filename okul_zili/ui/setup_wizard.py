@@ -8,7 +8,7 @@ from ..schedule import fmt_hm, parse_hm
 from ..turkish import at_time
 from . import dialogs as messagebox
 from . import theme
-from .widgets import Spin, fit_to_screen, labeled_row, roomy, time_entry
+from .widgets import Scroll, Spin, fit_to_screen, labeled_row, roomy, time_entry
 
 STEPS = ["Okul", "Ders saatleri", "Son adım"]
 SHIFTS = {"tekli": "Tekli öğretim (tek grup)", "ikili": "İkili öğretim (sabahçı / öğlenci)"}
@@ -37,7 +37,7 @@ class SetupWizard(ctk.CTkToplevel):
         self.step_lbl = ctk.CTkLabel(head, text="", text_color="#b9c7da")
         self.step_lbl.pack(anchor="w", padx=22, pady=(0, 12))
 
-        self.body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.body = Scroll(self, fg_color="transparent")
         self.body.pack(fill="both", expand=True, padx=12, pady=8)
         self.body.grid_columnconfigure(0, weight=1)
 
@@ -213,13 +213,15 @@ class SetupWizard(ctk.CTkToplevel):
         first_run = not cfg.get("setup_done")     # yeniden açılan sihirbaz, okulun seçimlerini değiştirmesin
         cal = meb_takvim.calendar_for(today)
         b = self._card("Son adım", "Bu ayarları daha sonra Ayarlar'dan değiştirebilirsiniz.")
-        self.meb_var = ctk.BooleanVar(value=cal is not None and (first_run or cfg.get("meb_auto", True)))
+        self.meb_var = ctk.BooleanVar(
+            value=self.data.get("meb", cal is not None and bool(first_run or cfg.get("meb_auto", True))))
         meb = ctk.CTkCheckBox(b, text=f"MEB tatillerini ekle, tatillerde zil çalmasın ({meb_takvim.school_year(today)})",
                               variable=self.meb_var)
         meb.grid(row=0, column=0, sticky="w", pady=4)
         if cal is None:
             meb.configure(state="disabled")
-        self.autostart_var = ctk.BooleanVar(value=autostart.supported() and (first_run or bool(cfg.get("autostart"))))
+        self.autostart_var = ctk.BooleanVar(
+            value=self.data.get("autostart", autostart.supported() and (first_run or bool(cfg.get("autostart")))))
         auto = ctk.CTkCheckBox(b, text="Bilgisayar açılınca Okul Zili otomatik başlasın (önerilir)",
                                variable=self.autostart_var)
         auto.grid(row=1, column=0, sticky="w", pady=4)
@@ -229,6 +231,8 @@ class SetupWizard(ctk.CTkToplevel):
                                       "10 saniye). İsterseniz kurulumdan sonra soldaki «Sesler» "
                                       "sayfasından YouTube'dan ya da bilgisayardan başka sesler ekleyip seçebilirsiniz.")
         self._card("Yardım", "Takılırsanız soldaki menüden «Yardım»a basın; her iş adım adım anlatılır.")
+        meb_var, auto_var = self.meb_var, self.autostart_var
+        self._collect = lambda: self.data.update(meb=meb_var.get(), autostart=auto_var.get())   # Geri → İleri
 
     # -- gezinme --------------------------------------------------------------------------
 

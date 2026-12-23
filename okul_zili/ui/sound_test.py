@@ -7,7 +7,7 @@ import customtkinter as ctk
 from .. import config, rotation, schedule, test_sounds
 from ..config import BELL_NAMES, BELL_TYPES
 from . import theme
-from .widgets import center_over, fit_to_screen
+from .widgets import Scroll, center_over, fit_to_screen
 
 ICONS = {"kisa": "🔔", "uzun": "🎶", "yuksek": "🔊", "kisik": "🔈", "sol": "◀", "sag": "▶",
          "gezinen": "↔", "bas": "▼", "tiz": "▲"}
@@ -33,7 +33,7 @@ class SoundTestDialog(ctk.CTkToplevel):
                                    justify="left")
         self.levels.pack(anchor="w", padx=20, pady=(0, 12))
 
-        body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        body = Scroll(self, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=12, pady=(10, 0))
         body.grid_columnconfigure((0, 1, 2), weight=1, uniform="t")
 

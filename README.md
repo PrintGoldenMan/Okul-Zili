@@ -11,7 +11,24 @@ Linux: `OkulZili-Linux-x86_64-….tar.gz` ·
 
 ![Ana ekran](docs/ana_ekran.png)
 
+| Bugünün Zilleri | Zil Geçmişi |
+|---|---|
+| ![Bugünün zilleri](docs/bugunun_zilleri.png) | ![Zil geçmişi](docs/zil_gecmisi.png) |
+
+| Yardım | Tam ekran gösterge |
+|---|---|
+| ![Yardım](docs/yardim.png) | ![Tam ekran](docs/tam_ekran.png) |
+
 ## Özellikler
+
+- **Sade arayüz:** Solda yazılı ve simgeli büyük menü düğmeleri vardır; her sayfa tek bir iş yapar. «Sustur» her
+  sayfada aynı yerde, sağ altta durur. Bütün sorular Türkçe ve büyük düğmelidir.
+- **Bugün ziller nasıl çalsın?** Ana ekranda üç seçenek: **Normal**, **Kısa dersler**, **Bugün çalmasın**. Yarın
+  kendiliğinden normale döner.
+- **Zil Geçmişi:** Hangi zilin çaldığı, hangisinin neden çalmadığı (susturuldu, tören sürüyordu, bilgisayar
+  kapalıydı…) son 60 gün için görülür. Kayıtlar yalnızca bu bilgisayarda durur, hiçbir yere gönderilmez.
+- **Yardım:** En sık yapılan işler adım adım anlatılır; her konunun altında ilgili sayfayı açan bir düğme vardır (F1).
+- **Tam ekran gösterge (F11):** Koridordaki televizyon ya da ikinci ekran için büyük saat, süren ders ve sıradaki zil.
 
 - **Tören düğmeleri:** Ana ekrandaki **«İstiklal Marşı»** ve **«Saygı Duruşu + İstiklal Marşı»** düğmeleri.
   Sesler programla birlikte gelir (koda gömülü, Opus 160 kb/sn; internet gerekmez); istenirse Ayarlar → Zil Sesleri
@@ -28,7 +45,7 @@ Linux: `OkulZili-Linux-x86_64-….tar.gz` ·
   öğretim ve ders saatleri sorulur; ders saatleri okul türüne göre önceden doldurulur.
 - **İkili öğretim:** Sabahçı ve öğlenci gruplarının kendi ders saatleri olur; iki grubun zilleri aynı gün art arda
   çalar, ana ekranda hangi grubun hangi dersinin sürdüğü görünür.
-- **Bugün kısaltılmış ders:** Ana ekrandaki düğmeyle yalnızca bugün için ders süresi kısaltılır (ör. 30 dk);
+- **Kısa dersler:** Ana ekrandaki düğmeyle yalnızca bugün için ders süresi kısaltılır (ör. 30 dk);
   yarın ders saatleri kendiliğinden normale döner.
 - **Ders saatlerini paylaşma:** Ders saatleri küçük bir dosyaya kaydedilip başka bir okula verilebilir
   («Şablon dosyası yükle»).
@@ -36,7 +53,7 @@ Linux: `OkulZili-Linux-x86_64-….tar.gz` ·
   - **Öğrenci Zili:** Teneffüs bitmeden 2 dakika önce (süre ayarlanabilir). Öğrenciler sınıfa girer.
   - **Öğretmen Zili:** Ders başladığında. Öğretmenler sınıfa girer.
   - **Çıkış Zili:** Ders bittiğinde.
-- **Ses Kütüphanesi:** Zil sesleri internetten eklenir. Ana ekrandaki **«🎵 Kütüphane»** düğmesine basın,
+- **Ses Kütüphanesi:** Zil sesleri internetten eklenir. Soldaki menüden **«Sesler»** sayfasını açın,
   YouTube (veya yt-dlp'nin desteklediği başka bir site) bağlantısını yapıştırıp **«İndir»**e basın. Bilgisayardaki
   ya da USB bellekteki ses dosyaları da eklenebilir. Her zil türüne farklı bir ses verilebilir.
   - Sesler **Opus** biçiminde (96 kbit/s, dakikası yaklaşık 0,7 MB) kaydedilir; baştaki sessizlik kırpılır ve
@@ -59,7 +76,7 @@ Linux: `OkulZili-Linux-x86_64-….tar.gz` ·
   - Seçilen ses silinmiş ya da bozuksa zil sessiz kalmaz: uyarı sesi çalar ve ana ekranda
     sarı uyarı görünür.
   - YouTube için gereken Deno çalıştırıcısı ilk YouTube indirmesinde bir kez otomatik indirilir (~40 MB).
-    YouTube değiştiğinde Kütüphane penceresindeki **«yt-dlp'yi güncelle»** düğmesiyle indirici güncellenir.
+    YouTube değiştiğinde «Sesler» sayfasındaki **«İndirme aracını güncelle»** düğmesiyle indirici güncellenir.
 
 | Ses Kütüphanesi | Oynatma listesi ikinci uyarısı (geri sayımlı) |
 |---|---|
@@ -69,7 +86,8 @@ Linux: `OkulZili-Linux-x86_64-….tar.gz` ·
 
 - **Türkçe sesli anons (isteğe bağlı):** Zilden sonra örneğin *«Sayın öğretmenlerimiz, üçüncü ders
   başlamıştır.»* gibi bir anons okunur. Metinler düzenlenebilir.
-- **Beş ayar düzeyi:** **Çok Kolay → Basit → Gelişmiş → Uzman → Profesyonel**
+- **Beş ayar düzeyi:** **Çok Kolay → Basit → Gelişmiş → Uzman → Profesyonel**. Program «Basit» ile başlar;
+  Ayarlar sayfasının sağ üstündeki «Görünen ayarlar» düğmesiyle değiştirilir.
 - **Zil çalma süresi:** Her zilin kaç saniye çalacağı ayarlanır (varsayılan **3,5 sn**, en az **1,5 sn**, en çok **30 sn**).
   Ses bu süreden kısaysa başa sarılarak tekrarlanır, uzunsa süre dolunca yumuşakça kısılarak durur.
   Anons, zil bittikten sonra okunur.
@@ -81,16 +99,16 @@ Linux: `OkulZili-Linux-x86_64-….tar.gz` ·
   **Uzman ve Profesyonel** düzeyde ayrıca: zilin adı (ör. «Bayrak Töreni Zili»), sabit saat (ör. 08:15), hangi
   günler çalacağı (ör. yalnızca pazartesi ve cuma), sabah öğrenci zilinin de çalması ve ikili öğretimde öğlenciler
   için de çalması seçilebilir.
-- **Zilleri tek tek kapatma:** Ana ekrandaki «Kapat» düğmesiyle herhangi bir zil yalnızca bugün için
-  susturulur (Gelişmiş ve üstü). Profesyonel düzeyde ziller kalıcı olarak, her gün ya da belirli bir gün için kapatılabilir.
-- Elle zil çalma (onay sorulur), anlık anons, «Sustur» düğmesi, «yalnızca bugün zilleri kapat» anahtarı.
+- **Zilleri tek tek kapatma:** «Bugünün Zilleri» sayfasındaki «Bugün çalma» düğmesiyle herhangi bir zil yalnızca bugün için
+  kapatılır. Profesyonel düzeyde ziller kalıcı olarak, her gün ya da belirli bir gün için kapatılabilir.
+- Elle zil çalma (onay sorulur), anlık anons, «Sustur» düğmesi, «Bugün çalmasın» düğmesi.
 - **Güvenlik:** Ziller kapatıldığında ekranın üstünde kırmızı «ZİLLER KAPALI» uyarısı ve tek tıkla
   açma düğmesi görünür. Zilleri kapatmak, elle zil çalmak ve programı kapatmak onay ister.
   Program iki kez açılamaz (ziller iki kez çalmaz). Ses aygıtı sonradan bağlanırsa ses kendiliğinden düzelir;
   bozuk ya da silinmiş bir ses dosyasında uyarı sesi çalar.
 - **Sistem tepsisi:** Pencere kapatılınca program kapanmaz, saatin yanındaki zil simgesinde çalışmaya devam eder.
   Tamamen kapatmak için simgeye sağ tıklayıp «Programı kapat» seçilir (Ayarlar → Genel'den kapatılabilir).
-  Linux'ta pencere görev çubuğuna küçülür; tamamen kapatmak için sağ alttaki «⏻ Programı kapat».
+  Linux'ta pencere görev çubuğuna küçülür; tamamen kapatmak için soldaki menüden «Programı kapat».
 - **Kendiliğinden yeniden açılma:** Program beklenmedik şekilde kapanırsa 5 dakika içinde yeniden açılır
   (Windows: Görev Zamanlayıcı, Linux: systemd zamanlayıcısı). Bilerek kapatılan program açılmaz.
 - **Uyku engeli:** İlk zilden 30 dk önce ile son zilden 5 dk sonra arasında bilgisayar uykuya geçmez.
@@ -99,9 +117,9 @@ Linux: `OkulZili-Linux-x86_64-….tar.gz` ·
   alınan saatle devam edilir. Ana ekranın altında «🌐 İnternet saati» yazar.
 - **Denetimler:** Bilgisayarın sesi kapalı / çok kısıksa ya da hoparlör yoksa kırmızı uyarı; bilgisayar saati internet
   saatinden 1 dakikadan fazla farklıysa sarı uyarı (internet varsa).
-- **Kendini güncelleme:** Yeni sürüm çıkınca üstte «Güncelleme var» düğmesi görünür; «Güncelle» yeni sürümü indirir,
+- **Kendini güncelleme:** Yeni sürüm çıkınca soldaki menüde «Güncelleme var» düğmesi görünür; «Güncelle» yeni sürümü indirir,
   sessizce kurar ve programı yeniden açar (Windows ve Linux).
-- **Ses Testi:** Ana ekrandaki «🔊 Ses testi» düğmesiyle açılan pencerede hoparlörler yumuşak deneme sesleriyle
+- **Ses Testi:** «Zil Çal» sayfasındaki «Ses testini aç» düğmesiyle açılan pencerede hoparlörler yumuşak deneme sesleriyle
   denenir: kısa, uzun, yüksek, kısık, yalnız sol, yalnız sağ, soldan sağa, kalın (bas) ve ince (tiz). Sesler
   programın içinde üretilir (çan ve marimba tınısı, bip sesi değil); okulun zil sesleri ve sesli anons da denenebilir.
 - **Tam yedek:** Ayarlar ve bütün sesler tek bir .zip dosyasına; yeni bilgisayarda tek tıkla geri yüklenir.
@@ -233,7 +251,7 @@ Linux'ta farklı olanlar:
 | Kapanırsa yeniden açma (bekçi) | systemd kullanıcı zamanlayıcısı `okulzili-bekci.timer` (5 dakikada bir) |
 | Okul saatlerinde uyku engeli | `systemd-inhibit` (program kapanınca, çökse bile engel kalkar) |
 | Ses kapalı/kısık uyarısı | PipeWire (`wpctl`) ya da PulseAudio (`pactl`) |
-| Tepsi simgesi | StatusNotifierItem / AppIndicator (LXQt, KDE, XFCE, Cinnamon; GNOME'da eklentiyle). Pencere kapatılınca simgede durur; panel simge göstermiyorsa görev çubuğuna küçülür. Tamamen kapatmak için **«⏻ Programı kapat»** |
+| Tepsi simgesi | StatusNotifierItem / AppIndicator (LXQt, KDE, XFCE, Cinnamon; GNOME'da eklentiyle). Pencere kapatılınca simgede durur; panel simge göstermiyorsa görev çubuğuna küçülür. Tamamen kapatmak için **«Programı kapat»** |
 | Bilgisayar açılınca | Pencere açılmadan, simge olarak başlar (Ayarlar → Genel) |
 | İnternetsiz sesli anons | `espeak-ng` (Türkçe sesi var): `sudo apt install espeak-ng` |
 | «Ses ayarlarını aç» düğmesi | `pavucontrol-qt` / `pavucontrol` |

@@ -11,7 +11,7 @@ from .. import ceremony, downloader, library, rotation, sounds
 from ..config import BELL_NAMES, BELL_TYPES
 from . import dialogs as messagebox
 from . import theme
-from .widgets import Card, ask_safely, bind_keys, center_over, fit_to_screen
+from .widgets import Card, Scroll, ask_safely, bind_keys, center_over, fit_to_screen
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ class LibraryPanel(ctk.CTkFrame):
         ctk.CTkLabel(top, text="Zillerde çalacak şarkı ve sesleri buradan ekleyin.", font=theme.font(15),
                      text_color=theme.MUTED).pack(anchor="w")
 
-        body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        body = Scroll(self, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=12, pady=8)
         body.grid_columnconfigure(0, weight=1)
         self._build_add(body)
@@ -99,16 +99,14 @@ class LibraryPanel(ctk.CTkFrame):
         ctk.CTkLabel(sec, text="–  Bitiş").pack(side="left", padx=6)
         self.end_e = ctk.CTkEntry(sec, width=90, justify="center", placeholder_text="5:35")
         self.end_e.pack(side="left")
-        self.section_hint = ctk.CTkLabel(sec, text="dakika:saniye", text_color=theme.MUTED, font=theme.font(12))
-        self.section_hint.pack(side="left", padx=(10, 0))
         # Açıklama ayrı satırda: Linux'ta yazı tipleri daha geniş, tek satırda pencereye sığmıyordu.
-        ctk.CTkLabel(row, text="Bölüm seçimi yalnızca tek şarkı bağlantılarında kullanılabilir; oynatma listelerinde "
+        ctk.CTkLabel(row, text="Süreleri dakika:saniye olarak yazın (ör. 5:30). Bölüm seçimi yalnızca tek şarkı bağlantılarında kullanılabilir; oynatma listelerinde "
                                "olmaz.", text_color=theme.MUTED, font=theme.font(12), anchor="w", justify="left",
-                     wraplength=760).grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
+                     wraplength=600).grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
         self._toggle_section()
 
         self.progress = ctk.CTkProgressBar(b, height=10)
-        self.status = ctk.CTkLabel(b, text="", anchor="w", justify="left", wraplength=780)
+        self.status = ctk.CTkLabel(b, text="", anchor="w", justify="left", wraplength=600)
         self.cancel_btn = ctk.CTkButton(b, text="İptal", width=90, fg_color=theme.DANGER,
                                         hover_color=theme.DANGER_HOVER, command=self._request_cancel)
         self.assign_bar = ctk.CTkFrame(b, fg_color="transparent")

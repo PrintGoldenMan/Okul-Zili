@@ -297,10 +297,13 @@ class Player:
         if self._cancelled(gen):
             self._report(event, "stopped")
             return
+        spoken = False
         if announce and event.tts and event.text:
             if path:
                 time.sleep(cfg["tts"].get("pause_ms", 400) / 1000)
-            self._announce(cfg, event.text, gen)
+            spoken = self._announce(cfg, event.text, gen)
+        if sounds.is_silent(event.sound) and not spoken:   # yalnızca anonslu zil hiç duyulmadı
+            self._report(event, "stopped" if self._cancelled(gen) else "failed")
 
     def _warning_beep(self, duration, gen):
         """Zil sesi yokken yedek uyarı sesi, süre boyunca saniyede bir çalar
@@ -319,15 +322,15 @@ class Player:
                     sys.stdout.write("\a")
             time.sleep(1.0)
 
-    def _announce(self, cfg, text, gen):
+    def _announce(self, cfg, text, gen) -> bool:
         if self._cancelled(gen):
-            return
+            return False
         path = tts.synthesize(text, cfg["tts"])
         if path is None:
             log.warning("Anons çalınamadı: %s", text)
-            return
+            return False
         volume = cfg["master_volume"] * cfg["tts"].get("volume", 100) / 100
-        self._play_file(path, volume, gen)
+        return self._play_file(path, volume, gen)
 
     def _play_file(self, path, volume, gen, duration=None, start=0.0, part_end=None) -> bool:
         """Dosyayı çalar; çalınamazsa False döndürür.

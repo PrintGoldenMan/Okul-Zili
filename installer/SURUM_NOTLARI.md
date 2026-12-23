@@ -12,13 +12,12 @@
 2. Windows «Bilinmeyen yayımcı / Windows bilgisayarınızı korudu» uyarısı gösterirse **«Ek bilgi» → «Yine de çalıştır»** seçin.
    (Program dijital olarak imzalanmadığı için bu uyarı normaldir.)
 3. Kurulumda **«Bilgisayar açılınca Okul Zili otomatik başlasın»** seçeneğini işaretli bırakın.
-4. Program ilk açılışta okulun adını, türünü ve ders saatlerini sorar; ardından ayar düzeyini seçersiniz
-   (emin değilseniz **«Basit»**).
+4. Program ilk açılışta okulun adını, türünü ve ders saatlerini sorar.
 
 ### Zil sesleri
 Program hazır bir zil sesiyle gelir (Für Elise'in açılış cümlesi; zil yaklaşık 10 saniye çalar ve cümle bitince
 susar). Başka bir ses kullanmak isterseniz:
-1. Ana ekrandaki **«🎵 Kütüphane»** düğmesine basın.
+1. Soldaki menüden **«Sesler»** sayfasını açın.
 2. YouTube'daki şarkının / zil sesinin bağlantısını yapıştırıp **«İndir»**e basın
    (ya da **«Bilgisayardan ekle…»** ile USB bellekteki bir dosyayı seçin).
 3. İndirme bitince çıkan **Öğrenci Zili / Öğretmen Zili / Çıkış Zili** düğmelerinden birine basın.
@@ -36,7 +35,26 @@ Oynatma listesi bağlantısı yapıştırılırsa program iki kez uyarır.
 **OkulZili-Linux-x86_64-….tar.gz** dosyasını indirip açın; klasörde uçbirimde `bash kur.sh` yazın (yönetici izni
 gerekmez; eski sürüm varsa ayarlar korunarak güncellenir). Program uygulama menüsüne eklenir: Eğitim → Okul Zili. Ayrıntılar paketteki BENIOKU.txt dosyasında.
 
-### Bu sürümde yeni (1.6.4 – yalnızca Linux)
+### Bu sürümde yeni (1.7.0 – Windows ve Linux)
+- **Yepyeni, sade arayüz:** solda büyük, yazılı menü; her sayfa tek bir iş yapar. Yazılar ve düğmeler büyüdü,
+  renkler daha okunaklı. «Sustur» her sayfada aynı yerde. Sorular Türkçe ve ne yapacağını söyleyen düğmelerle sorulur.
+- **Bugün ziller nasıl çalsın?** Ana ekranda tek dokunuş: Normal / Kısa dersler / Bugün çalmasın.
+- **Zil Geçmişi:** hangi zil çaldı, hangisi neden çalmadı (son 60 gün, yalnızca bu bilgisayarda).
+- **Yardım sayfası** (F1): en sık yapılan işler adım adım.
+- **Tam ekran gösterge** (F11): koridordaki ekran için büyük saat, süren ders ve sıradaki zil.
+- Program yeni sürümleri ve MEB takvimini yeni adresinden (PrintGoldenMan/okul-zili) alır.
+
+Düzeltilen hatalar:
+- Zil çaldıktan hemen sonra yeniden açılan program (güncelleme) aynı zili ikinci kez çalmaz.
+- Ayarlarda dinlenen bir ses, o anda zamanı gelen gerçek zili geciktirmez.
+- Yarım gün tatillerde ana ekran öğleden sonra ders varmış gibi gösteriyordu; düzeltildi.
+- Ayarlardan ek zil silinince diğer ek zil yeniden çalabiliyordu; düzeltildi.
+- Alt düzeyde kaydedince öğlencilerin elle girilmiş saatleri kaybolmaz; «tek tek gireyim» seçilince tablo okulun
+  o anki saatleriyle dolar; «Varsayılan ayarlara dön» okulun adını silmez.
+- Bozulan ses listesi dosyası, klasördeki seslerden yeniden oluşturulur.
+- İndirilen güncelleme, yayınlanan SHA256 özetiyle doğrulanır; doğrulanamayan Linux paketi kurulmaz.
+
+### 1.6.4 (yalnızca Linux)
 - Otomatik güncelleme daha güvenli: elle güncelleme ile aynı anda çalışmaz; internet yokken hata vermez; doğrulanamayan
   paketi kurmaz; eski bir paket daha yeni `okulzili-yonet`'in yerine geçmez; crontab okunamazsa dokunmaz.
 - Kaldırınca bütün zamanlayıcılar kapanır.
@@ -134,4 +152,4 @@ gerekmez; eski sürüm varsa ayarlar korunarak güncellenir). Program uygulama m
 ### Önemli
 - Zil bilgisayarında **uyku modunu kapatın**. Program yalnızca açıkken zil çalar.
 - Hoparlörün bağlı ve sesin açık olduğundan emin olun; Ayarlar → Zil Sesleri → «Dinle» ile deneyin.
-- YouTube'dan indirme durursa Kütüphane penceresindeki **«yt-dlp'yi güncelle»** düğmesine basıp programı yeniden açın.
+- YouTube'dan indirme durursa «Sesler» sayfasındaki **«İndirme aracını güncelle»** düğmesine basıp programı yeniden açın.

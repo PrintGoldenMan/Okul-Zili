@@ -4,6 +4,7 @@ import customtkinter as ctk
 
 from ..config import LEVEL_DESCRIPTIONS, LEVEL_NAMES, LEVELS
 from . import theme
+from .widgets import Scroll
 
 RECOMMENDED = "basit"
 CARD_WIDTH = 214
@@ -46,7 +47,7 @@ class LevelDialog(ctk.CTkToplevel):
         needed_h = rows * (330 if self.card_width == CARD_WIDTH else 360)
         avail_h = screen_h - 210   # başlıklar, alt yazı, görev çubuğu
         if needed_h > avail_h:
-            grid = ctk.CTkScrollableFrame(self, fg_color="transparent", height=max(260, avail_h),
+            grid = Scroll(self, fg_color="transparent", height=max(260, avail_h),
                                           width=per_row * (self.card_width + 12) + 10)
         else:
             grid = ctk.CTkFrame(self, fg_color="transparent")

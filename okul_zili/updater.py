@@ -288,6 +288,10 @@ def _prepare_linux(info, progress=None, wait_ready=None):
         if expected is not None and digest.hexdigest() != expected:
             raise OSError("Güncelleme paketindeki program dosyası bozuk (SHA256 tutmuyor). Lütfen tekrar deneyin.")
         new.chmod(0o755)
+        # Önce beklenir, sonra dosya değiştirilir: çalışan tek dosyalık program, henüz yüklemediği modülleri
+        # kendi dosyasından okur; dosya beklerken değişmiş olsaydı ör. tören düğmesi çalışmazdı.
+        if wait_ready:
+            wait_ready()
         new.replace(current)
         _write_linux_tools(tools, current.parent)
     except BaseException:
@@ -296,8 +300,6 @@ def _prepare_linux(info, progress=None, wait_ready=None):
     finally:
         # İndirilen paket (onlarca MB) geçici klasörde kalmasın.
         shutil.rmtree(tmp, ignore_errors=True)
-    if wait_ready:
-        wait_ready()
     mark_updating()
     log.info("Güncelleme kuruldu, program yeniden açılıyor: %s", info["version"])
     # Yeni süreç, bu program kapanıp tek kopya kilidini bırakana kadar bekler (--oz-restart).

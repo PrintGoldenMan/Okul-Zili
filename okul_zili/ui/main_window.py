@@ -13,8 +13,8 @@ from ..config import BELL_NAMES
 from . import dialogs as messagebox
 from . import theme
 from .icons import icon
-from .pages import HelpPage, HistoryPage, HomePage, RingPage, TodayPage, missing_sounds, put
-from .widgets import fit_to_screen
+from .pages import HelpPage, HistoryPage, HomePage, RingPage, TodayPage, missing_sounds, on_width, put
+from .widgets import fit_to_screen, install_wheel
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +35,7 @@ class MainWindow(ctk.CTk):
         self.configure(fg_color=theme.WINDOW_BG)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._set_icon()
+        install_wheel(self)
         self.pages = {}
         self.page = None
         self._settings = None
@@ -45,6 +46,7 @@ class MainWindow(ctk.CTk):
         self._cer_state = None
         self._stop_state = None
         self._narrow = None
+        self._size_state = None
         self.config_version = 0      # ayarlar her değiştiğinde artar (sayfalar yeniden hesaplasın diye)
         self.ui_jobs = queue.Queue()
 
@@ -136,10 +138,14 @@ class MainWindow(ctk.CTk):
         # Uyarı şeridi de yer kaplar. Eşikler arasında boşluk var ki düzen sürekli gidip gelmesin.
         room = h - (56 if self.banner.winfo_ismapped() else 0)
         narrow = room < (720 if self._narrow else 690)
-        if narrow != self._narrow:
+        state = (narrow, h < 560)
+        if state != self._size_state:
+            self._size_state = state
             self._narrow = narrow
+            menu = 46 if not narrow else 36 if h >= 560 else 31
+            self.update_btn.configure(height=34 if narrow else 44)
             for btn in [*self.menu_btns.values(), self.display_btn, self.quit_btn]:
-                btn.configure(height=36 if narrow else 46)
+                btn.configure(height=menu)
                 btn.grid_configure(pady=1 if narrow else 2)
             self.school_lbl.grid_configure(pady=(8, 6) if narrow else (18, 14))
             self.stop_btn.configure(height=38 if narrow else 48)
@@ -156,6 +162,7 @@ class MainWindow(ctk.CTk):
                                         fg_color="white", text_color=("#9e2f23", "#9e2f23"), hover_color="#fbe3e0",
                                         command=self._banner_action)
         self.banner_btn.grid(row=0, column=1, padx=20)
+        on_width(self.banner, lambda w: self.banner_lbl.configure(wraplength=max(200, w - 300)))
 
     def _update_banner(self, cfg, now):
         danger = True
@@ -489,8 +496,7 @@ class MainWindow(ctk.CTk):
                 active = bool(cer) and key == cer["key"]
                 ready = cer or ceremony.is_ready(cfg, key)
                 name = ceremony.name(key)
-                if buttons is self.cer_btns:
-                    name = name.replace(" + ", " +\n  ")      # üç düğme yan yana: uzun ad dar pencerede de sığsın
+                name = name.replace(" + ", " +\n  ")      # uzun ad dar pencerede de sığsın
                 btn.configure(text=f"  Durdur  {left}" if active else "  " + name,
                               image=icon("stop" if active else "flag" if ready else "download", 22),
                               state="disabled" if cer and not active else "normal")

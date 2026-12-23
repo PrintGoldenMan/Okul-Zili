@@ -1,5 +1,7 @@
 """Ortak arayüz parçaları."""
 
+import tkinter
+
 import customtkinter as ctk
 
 from . import theme
@@ -21,13 +23,68 @@ class Card(ctk.CTkFrame):
             row += 1
         if subtitle:
             ctk.CTkLabel(self, text=subtitle, font=theme.font(12), text_color=theme.MUTED,
-                         anchor="w", justify="left", wraplength=640).grid(
+                         anchor="w", justify="left", wraplength=600).grid(
                 row=row, column=0, sticky="ew", padx=16, pady=(2, 0))
             row += 1
         self.body = ctk.CTkFrame(self, fg_color="transparent", height=1)
         self.body.grid(row=row, column=0, sticky="nsew", padx=16, pady=(8, 14))
         self.body.grid_columnconfigure(9, weight=1)  # boş sütun: fazla genişliği alır
         self.grid_rowconfigure(row, weight=1)
+
+
+class Scroll(ctk.CTkScrollableFrame):
+    """Dikey kaydırılan alan. customtkinter'ınki Linux'ta fare tekerleğini hiç işlemez ve her yeni alan için
+    silinmeyen genel bağlar bırakır; tekerlek bunun yerine install_wheel ile tek yerden işlenir."""
+
+    def __init__(self, master, **kw):
+        super().__init__(master, **kw)
+        self.bind("<Configure>", self._keep_in_view, add="+")
+
+    def bind_all(self, *_args, **_kw):
+        """customtkinter'ın genel tekerlek/klavye bağları kurulmaz."""
+
+    def _keep_in_view(self, _event=None):
+        """İçerik kısalınca görünüm eski yerinde (boşlukta) kalmasın."""
+        self._parent_canvas.yview_moveto(self._parent_canvas.yview()[0])
+
+    def to_top(self):
+        self._parent_canvas.yview_moveto(0)
+
+    def wheel(self, steps):
+        """steps: aşağı doğru tekerlek adımı."""
+        canvas = self._parent_canvas
+        if canvas.yview() != (0.0, 1.0):
+            canvas.yview_moveto(max(0.0, canvas.yview()[0] + steps * 60 * self._get_widget_scaling()
+                                    / max(1, self.winfo_height())))
+
+
+def install_wheel(root):
+    """Fare tekerleği, imlecin altındaki Scroll alanını kaydırır (Windows, Linux X11 ve Tk 9)."""
+    def on_wheel(event):
+        w = event.widget
+        if not isinstance(w, tkinter.Misc) or isinstance(w, (tkinter.Text, tkinter.Listbox)):
+            return       # kendi kaydırması olan kutular
+        num = getattr(event, "num", None)
+        steps = {4: -1, 5: 1}.get(num) or -event.delta / 120
+        while w is not None:
+            area = w if isinstance(w, Scroll) else next(
+                (c for c in w.winfo_children() if isinstance(c, Scroll)), None) \
+                if isinstance(w, tkinter.Canvas) else None
+            if area is not None:
+                area.wheel(steps)
+                return
+            w = w.master
+    for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        root.bind_all(seq, on_wheel, add="+")
+
+
+def elide(text, font, width) -> str:
+    """Sığmayan yazıyı «…» ile kısaltır (width: ölçeklenmemiş piksel)."""
+    if width <= 0 or font.measure(text) <= width:
+        return text
+    while text and font.measure(text + "…") > width:
+        text = text[:-1]
+    return text.rstrip(" ·(") + "…"
 
 
 def roomy(seg, extra=28):
