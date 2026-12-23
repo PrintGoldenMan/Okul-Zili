@@ -51,6 +51,9 @@ Düzeltilen hatalar:
 - Ayarlardan ek zil silinince diğer ek zil yeniden çalabiliyordu; düzeltildi.
 - Alt düzeyde kaydedince öğlencilerin elle girilmiş saatleri kaybolmaz; «tek tek gireyim» seçilince tablo okulun
   o anki saatleriyle dolar; «Varsayılan ayarlara dön» okulun adını silmez.
+- Linux'ta fare tekerleği listeleri kaydırmıyordu; düzeltildi.
+- Linux'ta güncelleme beklerken (zil çalıyorken) program dosyası erken değiştirildiği için bazı düğmeler
+  çalışmayabiliyordu; dosya artık yeniden açılmadan hemen önce değiştirilir.
 - Bozulan ses listesi dosyası, klasördeki seslerden yeniden oluşturulur.
 - İndirilen güncelleme, yayınlanan SHA256 özetiyle doğrulanır; doğrulanamayan Linux paketi kurulmaz.
 
