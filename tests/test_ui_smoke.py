@@ -176,6 +176,28 @@ class UISmokeTests(unittest.TestCase):
         self.assertEqual(self.app.cfg["level"], "kolay")
         self.app.update_config(level="basit")
 
+    def test_choosing_temporarily_shown_level_is_kept(self):
+        self.app.update_config(level="kolay")
+        self.win.go("settings:Zil Sesleri")
+        s = self.win._settings
+        s._on_level("Basit")
+        s._save()
+        self.assertEqual(self.app.cfg["level"], "basit")
+
+    def test_manual_to_auto_with_overlapping_hidden_times(self):
+        import customtkinter as ctk
+        old = {k: self.app.cfg[k] for k in ("schedule_mode", "manual_lessons", "second_shift")}
+        self.app.update_config(level="gelismis", schedule_mode="manual", manual_lessons=[["08:00", "12:40"]],
+                               second_shift=dict(old["second_shift"], enabled=True, schedule_mode="manual",
+                                                 manual_lessons=[["13:00", "14:30"]]))
+        s = self._settings_page()
+        s._ensure_built("Ders Saatleri")
+        seg = next(w for w in self._find(s.tabs.tab("Ders Saatleri"), ctk.CTkSegmentedButton))
+        seg._command("Süreleri gireyim, saatler hesaplansın")
+        self.assertEqual((s.cfg["schedule_mode"], s.cfg["second_shift"]["schedule_mode"]), ("auto", "auto"))
+        s._cancel_without_prompt()
+        self.app.update_config(level="basit", **old)
+
     def test_wheel_scrolls_and_short_list_is_visible(self):
         import datetime as dt
         day = dt.date.today()

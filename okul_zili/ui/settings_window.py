@@ -522,6 +522,7 @@ class SettingsWindow(ctk.CTkFrame):
     def _on_level(self, name):
         new = next(k for k, v in LEVEL_NAMES.items() if v == name)
         if new == self.level:
+            self._kept_level = self.cfg["level"] = new     # geçici gösterilen düzey bilerek seçildi
             return
         if not self._collect():
             return
@@ -898,20 +899,20 @@ class SettingsWindow(ctk.CTkFrame):
             def on_mode(value):
                 old = cfg.get("schedule_mode", "auto")
                 new = next(k for k, v in modes.items() if v == value)
-                if new == "manual" and old == "auto":
-                    if not self._collect():
-                        seg.set(modes[old])
-                        return
+                # Ekrandaki girişler eski düzendeyken toplanır; yeni düzenin (ör. çakışan saatlerin) denetimi,
+                # alanları görünür olunca kaydederken yapılır.
+                if new == old:
+                    return
+                if not self._collect():
+                    seg.set(modes[old])
+                    return
+                if new == "manual":
                     # Elle girişe geçilince tablo, o ana kadarki hesaplanan saatlerle başlasın; yoksa hiç
                     # düzenlenmemiş örnek saatler okulun saatlerinin yerine geçerdi.
                     if cfg["manual_lessons"] == config.DEFAULTS["manual_lessons"]:
                         cfg["manual_lessons"] = [[fmt_hm(a), fmt_hm(e)] for a, e in schedule.auto_lessons(t)]
-                sec = cfg["second_shift"]
-                old_second = sec.get("schedule_mode", "auto")
-                cfg["schedule_mode"] = sec["schedule_mode"] = new
-                if not self._rebuild():
-                    cfg["schedule_mode"], sec["schedule_mode"] = old, old_second
-                    seg.set(modes[old])
+                cfg["schedule_mode"] = cfg["second_shift"]["schedule_mode"] = new
+                self._build_tabs(keep=self.tabs.get())
             seg.configure(command=on_mode)
 
         if cfg.get("schedule_mode") == "manual" and self._at_least("gelismis"):
