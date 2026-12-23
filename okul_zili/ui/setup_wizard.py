@@ -2,12 +2,13 @@
 
 
 import customtkinter as ctk
-from tkinter import messagebox
 
 from .. import autostart, clock, meb_takvim, schedule, templates
 from ..schedule import fmt_hm, parse_hm
+from ..turkish import at_time
+from . import dialogs as messagebox
 from . import theme
-from .widgets import Spin, fit_to_screen, labeled_row, time_entry
+from .widgets import Spin, fit_to_screen, labeled_row, roomy, time_entry
 
 STEPS = ["Okul", "Ders saatleri", "Son adım"]
 SHIFTS = {"tekli": "Tekli öğretim (tek grup)", "ikili": "İkili öğretim (sabahçı / öğlenci)"}
@@ -29,7 +30,7 @@ class SetupWizard(ctk.CTkToplevel):
                      "shift": "ikili" if cfg["second_shift"].get("enabled") else "tekli"}
         self.step = 0
 
-        head = ctk.CTkFrame(self, fg_color=theme.HEADER_BG, corner_radius=0)
+        head = ctk.CTkFrame(self, fg_color=theme.SIDEBAR_BG, corner_radius=0)
         head.pack(fill="x")
         ctk.CTkLabel(head, text="🔔  Okul Zili'ne hoş geldiniz", font=theme.font(20, "bold"),
                      text_color="white").pack(anchor="w", padx=22, pady=(14, 0))
@@ -42,10 +43,10 @@ class SetupWizard(ctk.CTkToplevel):
 
         nav = ctk.CTkFrame(self, fg_color="transparent")
         nav.pack(fill="x", padx=20, pady=(0, 14))
-        self.back_btn = ctk.CTkButton(nav, text="◀  Geri", width=110, fg_color="transparent", border_width=1,
+        self.back_btn = ctk.CTkButton(nav, text="◀  Geri", width=120, height=44, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                                       text_color=theme.TEXT, command=self._back)
         self.back_btn.pack(side="left")
-        self.next_btn = ctk.CTkButton(nav, text="İleri  ▶", width=150, height=38, font=theme.font(15, "bold"),
+        self.next_btn = ctk.CTkButton(nav, text="İleri  ▶", width=180, height=44, font=theme.font(15, "bold"),
                                       command=self._next)
         self.next_btn.pack(side="right")
         self._show()
@@ -83,10 +84,12 @@ class SetupWizard(ctk.CTkToplevel):
         kind = ctk.CTkSegmentedButton(b, values=list(templates.SCHOOL_TYPES.values()), font=theme.font(14, "bold"),
                                       height=36)
         kind.set(templates.SCHOOL_TYPES[self.data["school_type"]])
+        roomy(kind)
         kind.grid(row=0, column=0, sticky="w")
         b = self._card("Öğretim şekli")
         shift = ctk.CTkSegmentedButton(b, values=list(SHIFTS.values()), font=theme.font(14, "bold"), height=36)
         shift.set(SHIFTS[self.data["shift"]])
+        roomy(shift)
         shift.grid(row=0, column=0, sticky="w")
         ctk.CTkLabel(b, text="İkili öğretimde sabah ve öğleden sonra iki ayrı grup okur; iki grubun zilleri aynı gün "
                              "art arda çalar.", text_color=theme.MUTED, font=theme.font(12), wraplength=600,
@@ -112,12 +115,12 @@ class SetupWizard(ctk.CTkToplevel):
                 return
             self.data["imported"] = data
             imported.configure(text=f"✓ «{data.get('school_name') or 'dosyadaki okul'}» ders saatleri yüklendi")
-        ctk.CTkButton(b, text="Ders saatleri dosyası yükle…", width=220, fg_color="transparent", border_width=1,
+        ctk.CTkButton(b, text="Ders saatleri dosyası yükle…", width=220, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=load_file).grid(row=0, column=0, sticky="w")
         imported.grid(row=1, column=0, sticky="w", pady=(6, 0))
         if self.data.get("imported"):
             imported.configure(text="✓ Ders saatleri dosyası yüklendi")
-        self.after(50, name.focus_set)
+        self.after(50, lambda: name.winfo_exists() and name.focus_set())
 
         def collect():
             if not name.get().strip():
@@ -179,16 +182,23 @@ class SetupWizard(ctk.CTkToplevel):
                     continue
                 lessons = schedule.auto_lessons(t)
                 head = f"{name}: " if name else ""
-                lines.append(f"{head}{len(lessons)} ders, {fmt_hm(lessons[0][0])}'da başlar, "
-                             f"{fmt_hm(lessons[-1][1])}'da biter")
+                lines.append(f"{head}{len(lessons)} ders, {at_time(fmt_hm(lessons[0][0]))} başlar, "
+                             f"{at_time(fmt_hm(lessons[-1][1]))} biter")
             preview.configure(text="\n".join(lines), text_color=theme.TEXT)
-        ctk.CTkButton(preview.master, text="Özeti güncelle", width=130, fg_color="transparent", border_width=1,
-                      text_color=theme.TEXT, command=update_preview).grid(row=0, column=1, padx=10, sticky="e")
-        update_preview()
+        preview.configure(font=theme.font(17, "bold"))
+
+        def keep_fresh():     # özet, sayılar değiştikçe kendiliğinden yenilenir
+            if preview.winfo_exists():
+                update_preview()
+                self.after(400, keep_fresh)
+        keep_fresh()
 
         def collect():
             t1 = read1()
             t2 = read2() if read2 else None
+            for t in (t1, t2):
+                if t and len(schedule.auto_lessons(t)) < t["lesson_count"]:
+                    raise ValueError("Dersler gece yarısını geçiyor. Ders sayısını ya da süreleri azaltın.")
             if t2:
                 end1 = schedule.auto_lessons(t1)[-1][1]
                 if schedule.auto_lessons(t2)[0][0] < end1:
@@ -199,25 +209,26 @@ class SetupWizard(ctk.CTkToplevel):
 
     def _page_finish(self):
         today = clock.today()
+        cfg = self.app.cfg
+        first_run = not cfg.get("setup_done")     # yeniden açılan sihirbaz, okulun seçimlerini değiştirmesin
         cal = meb_takvim.calendar_for(today)
         b = self._card("Son adım", "Bu ayarları daha sonra Ayarlar'dan değiştirebilirsiniz.")
-        self.meb_var = ctk.BooleanVar(value=cal is not None)
-        meb = ctk.CTkCheckBox(b, text=f"MEB çalışma takvimini ekle ({meb_takvim.school_year(today)}: ara tatiller, "
-                                      "yarıyıl, bayramlar, yaz tatili) – her yıl kendiliğinden güncellenir",
+        self.meb_var = ctk.BooleanVar(value=cal is not None and (first_run or cfg.get("meb_auto", True)))
+        meb = ctk.CTkCheckBox(b, text=f"MEB tatillerini ekle, tatillerde zil çalmasın ({meb_takvim.school_year(today)})",
                               variable=self.meb_var)
         meb.grid(row=0, column=0, sticky="w", pady=4)
         if cal is None:
             meb.configure(state="disabled")
-        self.autostart_var = ctk.BooleanVar(value=autostart.supported())
+        self.autostart_var = ctk.BooleanVar(value=autostart.supported() and (first_run or bool(cfg.get("autostart"))))
         auto = ctk.CTkCheckBox(b, text="Bilgisayar açılınca Okul Zili otomatik başlasın (önerilir)",
                                variable=self.autostart_var)
         auto.grid(row=1, column=0, sticky="w", pady=4)
         if not autostart.supported():
             auto.configure(state="disabled")
         self._card("Zil sesleri", "Program hazır bir zil sesiyle gelir (Für Elise'in açılış cümlesi, yaklaşık "
-                                      "10 saniye). İsterseniz kurulumdan sonra ana ekrandaki «🎵 Kütüphane» "
-                                      "düğmesiyle YouTube'dan ya da bilgisayardan başka sesler ekleyip seçebilirsiniz.")
-        self._card("Ayar düzeyi", "Kurulumdan sonra ayarların ne kadar ayrıntılı görüneceğini seçeceksiniz.")
+                                      "10 saniye). İsterseniz kurulumdan sonra soldaki «Sesler» "
+                                      "sayfasından YouTube'dan ya da bilgisayardan başka sesler ekleyip seçebilirsiniz.")
+        self._card("Yardım", "Takılırsanız soldaki menüden «Yardım»a basın; her iş adım adım anlatılır.")
 
     # -- gezinme --------------------------------------------------------------------------
 

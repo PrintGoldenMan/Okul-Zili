@@ -1,9 +1,9 @@
 """Okul Zili – okullar için otomatik zil programı."""
 
-__version__ = "1.6.4"
+__version__ = "1.7.0"
 APP_NAME = "Okul Zili"
 # Güncellemeler, MEB takvimi ve «Sorun bildir» bu GitHub deposundan gelir.
-GITHUB_REPO = "PrintGoldenMan/paksoy-okul-zili"
+GITHUB_REPO = "PrintGoldenMan/okul-zili"
 ISSUES_URL = f"https://github.com/{GITHUB_REPO}/issues/new"
 
 # Hakkında penceresindeki geliştirici bilgileri

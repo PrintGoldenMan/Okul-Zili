@@ -49,7 +49,7 @@ class DoubleShiftTests(unittest.TestCase):
         self.assertEqual(schedule.current_status(self.cfg, at(7, 0))[1], "Sabahçı dersleri 07:30'da başlıyor")
         self.assertEqual(schedule.current_status(self.cfg, at(8, 0))[0], "Sabahçı · 1. ders devam ediyor")
         title, detail, _ = schedule.current_status(self.cfg, at(12, 40))
-        self.assertEqual((title, detail), ("Sabahçı dersleri bitti", "Öğlenci dersleri 13:00'da başlıyor"))
+        self.assertEqual((title, detail), ("Sabahçı dersleri bitti", "Öğlenci dersleri 13:00'te başlıyor"))
         self.assertEqual(schedule.current_status(self.cfg, at(13, 45))[0], "Öğlenci · Teneffüs")
         self.assertEqual(schedule.current_status(self.cfg, at(18, 0))[0], "Dersler sona erdi")
 

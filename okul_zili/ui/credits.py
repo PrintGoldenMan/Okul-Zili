@@ -68,9 +68,9 @@ class CreditsDialog(ctk.CTkToplevel):
         links.pack(pady=(14, 4))
         ctk.CTkButton(links, text="GitHub profili", width=150, font=theme.font(13, "bold"),
                       command=lambda: webbrowser.open(AUTHOR_URL)).pack(side="left", padx=4)
-        ctk.CTkButton(links, text="Proje sayfası", width=150, fg_color="transparent", border_width=1,
+        ctk.CTkButton(links, text="Proje sayfası", width=150, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=lambda: webbrowser.open(PROJECT_URL)).pack(side="left", padx=4)
-        ctk.CTkButton(links, text="Sorun bildir", width=120, fg_color="transparent", border_width=1,
+        ctk.CTkButton(links, text="Sorun bildir", width=120, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=lambda: webbrowser.open(ISSUES_URL)).pack(side="left", padx=4)
 
         ctk.CTkFrame(self, height=2, corner_radius=0, fg_color=theme.DONE_CHIP).pack(fill="x", padx=28,
@@ -80,7 +80,7 @@ class CreditsDialog(ctk.CTkToplevel):
                      wraplength=420, justify="left", text_color=theme.MUTED, font=theme.font(12)).pack(
             anchor="w", padx=28, pady=(2, 0))
 
-        ctk.CTkButton(self, text="Kapat", width=110, fg_color="transparent", border_width=1, text_color=theme.TEXT,
+        ctk.CTkButton(self, text="Kapat", width=110, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1, text_color=theme.TEXT,
                       command=self.destroy).pack(pady=(16, 18))
         self.bind("<Escape>", lambda e: self.destroy())
         self.after(50, lambda: (center_over(self), self.lift(), self.focus_force()))

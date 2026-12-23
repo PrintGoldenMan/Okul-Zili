@@ -5,10 +5,10 @@ import queue
 import threading
 
 import customtkinter as ctk
-from tkinter import messagebox
 
 from .. import ceremony, clock, downloader, library, sounds
 from ..downloader import fmt_time
+from . import dialogs as messagebox
 from . import theme
 from .widgets import center_over
 
@@ -23,7 +23,8 @@ class CeremonyDownloadDialog(ctk.CTkToplevel):
         self.title("Tören sesi indiriliyor")
         self.resizable(False, False)
         self.configure(fg_color=theme.CARD_BG)
-        self.transient(master)
+        self.transient(master.winfo_toplevel())
+        self.bind("<Escape>", lambda e: self._cancel_clicked())
         self.protocol("WM_DELETE_WINDOW", self._cancel_clicked)
         self._on_done = on_done
         self._cancel = threading.Event()
@@ -41,7 +42,7 @@ class CeremonyDownloadDialog(ctk.CTkToplevel):
                                 "sürebilir. Ses bir kez indirilir; sonra internet gerekmez.",
                      wraplength=420, justify="left", text_color=theme.MUTED, font=theme.font(12)).pack(
             anchor="w", padx=22, pady=(6, 0))
-        self.cancel_btn = ctk.CTkButton(self, text="Vazgeç", width=110, fg_color="transparent", border_width=1,
+        self.cancel_btn = ctk.CTkButton(self, text="Vazgeç", width=110, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                                         text_color=theme.TEXT, command=self._cancel_clicked)
         self.cancel_btn.pack(pady=(14, 18))
         self.after(50, lambda: (center_over(self), self.lift(), self.grab_set()))
@@ -92,7 +93,7 @@ class CeremonyDownloadDialog(ctk.CTkToplevel):
         self.destroy()
         if error:
             messagebox.showerror("İndirilemedi", f"{error}\n\nİnternet bağlantısını kontrol edip yeniden deneyin. "
-                                                 "Olmazsa Kütüphane'den «Bilgisayardan ekle…» ile USB bellekteki "
+                                                 "Olmazsa «Sesler» sayfasındaki «Bilgisayardan ekle…» ile USB bellekteki "
                                                  "bir dosyayı ekleyip Ayarlar → Zil Sesleri → Tören Sesleri'nden "
                                                  "seçebilirsiniz.", parent=master)
         elif item:
@@ -151,7 +152,7 @@ def confirm_start(master, app, key) -> bool:
                                          "başlatılsın mı?", icon="warning", parent=master)
     if not cfg["ceremony"].get("confirm", True):
         return True
-    lines = [f"«{name}» şimdi bütün okulda çalınsın mı?"]
+    lines = ["", f"«{name}» şimdi bütün okulda çalınsın mı?"]
     length = ceremony.length_seconds(cfg, key)
     if length:
         start, end = sounds.part(ceremony.sound_of(cfg, key))
@@ -165,7 +166,7 @@ def confirm_start(master, app, key) -> bool:
                      "çalacak.")
     else:
         lines.append("\nTören bitene kadar ziller çalmaz; zamanı gelen zil törenden sonra çalar.")
-    return messagebox.askyesno(name, "\n".join(lines), parent=master)
+    return messagebox.askyesno(name, "\n".join(lines[1:]).strip(), parent=master, yes="Evet, başlat")
 
 
 def _bells_during(app, seconds):

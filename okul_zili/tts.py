@@ -128,10 +128,11 @@ def _espeak_to_file(text, tts_cfg, out):
     tmp.replace(out)
 
 
-def synthesize(text: str, tts_cfg: dict):
+def synthesize(text: str, tts_cfg: dict, retry_preferred=False):
     """Anonsu ses dosyasına dönüştürür ve yolunu döndürür (başarısızsa None).
 
-    Doğal ses başarısız olursa (ör. internet yok) Windows seslerine geçilir.
+    Doğal ses başarısız olursa (ör. internet yok) Windows seslerine geçilir. retry_preferred: yalnızca yedek
+    sesle üretilmiş kayıt varsa seçilen ses yeniden denenir (önceden hazırlarken; zil anında beklenmez).
     """
     text = (text or "").strip()
     if not text:
@@ -142,7 +143,7 @@ def synthesize(text: str, tts_cfg: dict):
     targets = [(eng, _cache_path(text, dict(tts_cfg, engine=eng), "mp3" if eng == "edge" else "wav"))
                for eng in order]
     # Önce kayıtlı anonslara bak: internet yokken zil sırasında beklenmesin.
-    for _, out in targets:
+    for _, out in targets[:1] if retry_preferred else targets:
         if out.exists() and out.stat().st_size > 0:
             return out
     with _lock:
@@ -170,7 +171,7 @@ def prepare_async(texts, tts_cfg: dict) -> None:
 
     def work():
         for t in texts:
-            synthesize(t, tts_cfg)
+            synthesize(t, tts_cfg, retry_preferred=True)
 
     threading.Thread(target=work, name="anons-hazirlik", daemon=True).start()
 

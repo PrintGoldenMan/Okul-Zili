@@ -31,3 +31,24 @@ def capitalize_first(text: str) -> str:
         return text
     first = {"i": "İ", "ı": "I"}.get(text[0], text[0].upper())
     return first + text[1:]
+
+
+# Saatten sonra gelen «-da» ekinin doğru biçimi, okunan son sözcüğe göre («otuz» → da, «kırk» → ta, «beş» → te)
+_LOCATIVE_ONES = ["", "de", "de", "te", "te", "te", "da", "de", "de", "da"]
+_LOCATIVE_TENS = ["da", "da", "de", "da", "ta", "de"]
+
+
+def _time_suffix(hm: str) -> str:
+    hour, minute = (int(x) for x in hm.split(":"))
+    n = minute or hour      # 13:00 «on üç» diye okunur: ek saate göre gelir
+    return _LOCATIVE_ONES[n % 10] or _LOCATIVE_TENS[n // 10]
+
+
+def at_time(hm: str) -> str:
+    """"08:30" → «08:30'da», "13:00" → «13:00'te», "08:40" → «08:40'ta»."""
+    return f"{hm}'{_time_suffix(hm)}"
+
+
+def from_time(hm: str) -> str:
+    """"08:30" → «08:30'dan», "13:00" → «13:00'ten»."""
+    return f"{hm}'{_time_suffix(hm)}n"

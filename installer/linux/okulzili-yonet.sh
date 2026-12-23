@@ -3,7 +3,7 @@
 # günceller, kaldırır, yedekler, sıfırlar, programı başlatır/durdurur. Yönetici (sudo) izni gerekmez.
 #
 # Paketi indirip açmadan, tek komutla kurmak ve otomatik güncellemeyi açmak için:
-#   curl -fsSL https://raw.githubusercontent.com/PrintGoldenMan/paksoy-okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/PrintGoldenMan/okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash
 #
 #   okulzili-yonet                    Menü (program kurulu değilse kurulum)
 #   okulzili-yonet kurulum            Kur ya da güncelle, sonra otomatik güncellemeyi aç (sorarak)
@@ -28,7 +28,7 @@
 #   okulzili-yonet kendini-guncelle   Bu aracı en yeni sürümle değiştir
 #   Seçenekler: --evet (hiçbir şey sorma, önerileni yap)   --yardim
 #
-# Ortam: OKULZILI_DEPO (varsayılan PrintGoldenMan/paksoy-okul-zili), OKULZILI_API (GitHub API adresi),
+# Ortam: OKULZILI_DEPO (varsayılan PrintGoldenMan/okul-zili), OKULZILI_API (GitHub API adresi),
 #        OKULZILI_HAM (bu betiğin en yeni kopyasının indirileceği adres).
 
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
@@ -36,7 +36,7 @@ set -u
 
 # Bu aracın sürümü: kurulu kopya daha eskiyse (ör. eski bir paketten geldiyse) yenisiyle değiştirilir.
 YONET_SURUMU=3
-DEPO="${OKULZILI_DEPO:-PrintGoldenMan/paksoy-okul-zili}"
+DEPO="${OKULZILI_DEPO:-PrintGoldenMan/okul-zili}"
 API="${OKULZILI_API:-https://api.github.com}"
 HAM="${OKULZILI_HAM:-https://raw.githubusercontent.com/$DEPO/HEAD/installer/linux/okulzili-yonet.sh}"
 VERI_KOK="${XDG_DATA_HOME:-$HOME/.local/share}"

@@ -59,12 +59,15 @@ def _grace(cfg) -> int:
 
 
 class BellScheduler:
-    def __init__(self, get_config, player, on_ring=None):
+    def __init__(self, get_config, player, on_ring=None, history=None):
         self._get_config = get_config
         self._player = player
         self._on_ring = on_ring or (lambda event: None)
         self._fired = set()        # bugün çalınan ya da zamanı geçmiş sayılan ziller
-        self._handled = set()      # gerçekten işlenen ziller (çaldı, bekletildi, kapalı diye atlandı): (tarih, anahtar)
+        self._history = history    # zil geçmişi (history.History) ya da None
+        # Gerçekten işlenen ziller (çaldı, bekletildi, kapalı diye atlandı): (tarih, anahtar)
+        self._handled = history.handled_keys() if history is not None else set()
+        self._last_alive = history.last_alive() if history is not None else None
         self._clock_version = None
         self._date = None
         self._events = []
@@ -105,7 +108,8 @@ class BellScheduler:
             version = clock.version()
             if not self._dirty and self._date == now.date() and version == self._clock_version:
                 return
-            if self._date != now.date():
+            new_day = self._date != now.date()
+            if new_day:
                 self._held.clear()
                 # Saat kaynağı tarihi geri alabilir: dünün/yarının işlenen zilleri unutulmasın.
                 self._handled = {h for h in self._handled if abs((h[0] - now.date()).days) <= 1}
@@ -120,9 +124,26 @@ class BellScheduler:
             self._fired = {key for date, key in self._handled if date == self._date}
             for e in self._events:
                 if sec - e.minute * 60 > _grace(cfg):
+                    if new_day and e.key not in self._fired:
+                        self._note_missed(cfg, e)
                     self._fired.add(e.key)
             if cfg["tts"].get("enabled") and cfg.get("prepare_announcements", True):
                 tts.prepare_async([e.text for e in self._events if e.tts and not e.off], cfg["tts"])
+
+    def _note(self, event, status, reason=""):
+        if self._history is not None:
+            self._history.add_event(self._date, event, status, reason)
+
+    def _note_missed(self, cfg, event):
+        """Zil saatinde program kapalıydı ya da bilgisayar uykudaydı: geçmişte «kaçırıldı» görünsün."""
+        if event.off or not cfg.get("setup_done", True) or not cfg.get("auto_ring", True) \
+                or cfg.get("skip_date") == self._date.isoformat():
+            return
+        # Programın son çalıştığı andan önceki ziller kaçırılmış sayılmaz (ör. ders saatleri sonradan değişti).
+        due = dt.datetime.combine(self._date, dt.time(event.minute // 60, event.minute % 60))
+        if self._last_alive is None or due <= self._last_alive:
+            return
+        self._note(event, "missed", "O saatte program kapalıydı ya da bilgisayar uykudaydı")
 
     def _claim(self, event, handled):
         """Zil işaretlenir; başka iş parçacığı _fired'ı yeniden hesaplarken kaybolmasın diye kilitli."""
@@ -146,6 +167,10 @@ class BellScheduler:
     def held(self):
         return list(self._held)
 
+    def _change(self, event, status, reason=""):
+        if self._history is not None:
+            self._history.update_event(self._date, event.key, status, reason)
+
     def _release_held(self, now, cfg):
         """Tören bitti: bekletilen zillerden yalnızca en son dakikadakiler çalar (öncekiler artık geçersiz).
         Aynı dakikada birden çok zil bekliyorsa (ör. toplanma zili ile ek zil) hepsi çizelgedeki sırayla çalar."""
@@ -156,14 +181,18 @@ class BellScheduler:
             if e.minute != last:
                 log.info("Tören sırasında gelen zil atlandı (yerine daha sonraki çalıyor): %s %s",
                          e.time_str, e.label)
+                self._change(e, "off", "Tören sürüyordu; yerine daha sonraki zil çaldı")
         late = now.hour * 3600 + now.minute * 60 + now.second - last * 60
         for i, event in enumerate(latest):
             if late > HELD_MAX_SECONDS or late < 0:
                 log.info("Tören uzun sürdü; bekleyen zil artık çalınmadı: %s %s", event.time_str, event.label)
+                self._change(event, "off", "Tören uzun sürdü")
             elif not cfg.get("auto_ring", True) or cfg.get("skip_date") == now.date().isoformat():
                 log.info("Ziller kapalı; töreni bekleyen zil çalınmadı: %s %s", event.time_str, event.label)
+                self._change(event, "off", "Ziller kapalıydı")
             elif self._player.ring_scheduled(event):
                 log.info("Tören bitti, bekleyen zil çalıyor: %s %s", event.time_str, event.label)
+                self._change(event, "rang", "Tören bitince çaldı")
             else:
                 self._held = latest[i:]   # bu arada yeni bir tören başladı: yine beklesin
                 break
@@ -175,8 +204,20 @@ class BellScheduler:
             return
         for e in stale:
             log.info("Tören sırasında gelen zil atlandı (yerine daha yeni zil çaldı): %s %s", e.time_str, e.label)
+            self._change(e, "off", "Tören sürüyordu; yerine daha sonraki zil çaldı")
         self._held = [e for e in self._held if e.minute > event.minute]
         self._release_at = None
+
+    def _ring(self, event) -> bool:
+        # Kayıt çalmadan önce yazılır: oynatıcı sonucu (susturuldu, ses bulunamadı) hemen bildirebilir.
+        if getattr(self._player, "ceremony_active", False):
+            self._note(event, "waiting")
+            return False
+        self._note(event, "rang")
+        if self._player.ring_scheduled(event):
+            return True
+        self._change(event, "waiting")
+        return False
 
     def _tick(self, now):
         self._refresh(now)
@@ -189,6 +230,7 @@ class BellScheduler:
             # Tören, kuyrukta çalmayı bekleyen zili kesti: zil diğer bekletilenler gibi tören bitince çalar.
             for e in preempted:
                 log.info("Tören başladı; sıradaki zil tören bitince çalacak: %s %s", e.time_str, e.label)
+                self._change(e, "waiting")
             self._held = sorted(self._held + preempted, key=lambda e: e.minute)
             self._release_at = None
         for e in self._events:
@@ -200,11 +242,15 @@ class BellScheduler:
                     continue
                 if e.off:
                     log.info("Zil kapalı (%s), çalınmadı: %s %s", e.off, e.time_str, e.label)
+                    self._note(e, "off", {"Kapalı": "Bu zil ayarlardan kapatılmış",
+                                          "Bugün kapalı": "Bu zil bugün için kapatılmış"}.get(e.off, e.off))
                 elif not cfg.get("auto_ring", True):
                     log.info("Otomatik zil kapalı, çalınmadı: %s %s", e.time_str, e.label)
+                    self._note(e, "off", "Otomatik ziller kapalıydı")
                 elif cfg.get("skip_date") == now.date().isoformat():
                     log.info("Bugün ziller kapalı, çalınmadı: %s %s", e.time_str, e.label)
-                elif self._player.ring_scheduled(e):
+                    self._note(e, "off", "Bugün ziller kapatılmıştı")
+                elif self._ring(e):
                     log.info("Zil çalıyor: %s %s", e.time_str, e.label)
                     self._supersede_held(e)
                 else:
@@ -213,7 +259,12 @@ class BellScheduler:
                     self._release_at = None
                 self._on_ring(e)
             elif delta > grace:
-                self._claim(e, handled=False)
+                if self._claim(e, handled=False):
+                    self._note_missed(cfg, e)
+        if self._history is not None and (self._last_alive is None
+                                          or abs((now - self._last_alive).total_seconds()) >= 30):
+            self._last_alive = now.replace(tzinfo=None)
+            self._history.beat(self._last_alive)
         # Bekleyen ziller zamanı gelen yeni zillerden sonra ele alınır: aynı anda daha yeni bir zil
         # çaldıysa bekleyenler zaten geçersiz sayılmıştır.
         if self._held:

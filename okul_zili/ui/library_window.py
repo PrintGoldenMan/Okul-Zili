@@ -5,12 +5,13 @@ import queue
 import threading
 
 import customtkinter as ctk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog
 
-from .. import downloader, library, rotation, sounds
+from .. import ceremony, downloader, library, rotation, sounds
 from ..config import BELL_NAMES, BELL_TYPES
+from . import dialogs as messagebox
 from . import theme
-from .widgets import Card, ask_safely, center_over, fit_to_screen
+from .widgets import Card, ask_safely, bind_keys, center_over, fit_to_screen
 
 log = logging.getLogger(__name__)
 
@@ -31,15 +32,14 @@ def _fmt_long(seconds) -> str:
     return f"{h} saat {m} dakika" if h else f"{m} dakika"
 
 
-class LibraryWindow(ctk.CTkToplevel):
-    """allow_assign: «Zile ata» düğmeleri gösterilsin mi (ayarlar penceresinden açılınca hayır,
+class LibraryPanel(ctk.CTkFrame):
+    """Sesler sayfası. allow_assign: «Zile ata» düğmeleri gösterilsin mi (ayarlar penceresinden açılınca hayır,
     çünkü orada zil seçimi ayarlar penceresinin kendisinden yapılır)."""
 
-    def __init__(self, master, app, allow_assign=True, on_close=None):
-        super().__init__(master)
+    def __init__(self, master, app, allow_assign=True):
+        super().__init__(master, fg_color="transparent", corner_radius=0)
         self.app = app
         self.allow_assign = allow_assign
-        self.on_close = on_close
         self.lib = library.get_library()
         self._jobs = queue.Queue()        # arka plan iş parçacığından arayüze iletilen işler
         self._cancel = None               # sürmekte olan indirmenin iptal işareti
@@ -47,16 +47,11 @@ class LibraryWindow(ctk.CTkToplevel):
         self._last_added = None
         self._section_request = None
 
-        self.title("Okul Zili – Ses Kütüphanesi")
-        fit_to_screen(self, 920, 760)
-        self.minsize(760, 520)
-        self.configure(fg_color=theme.WINDOW_BG)
-        self.transient(master)
-        self.protocol("WM_DELETE_WINDOW", self._close)
-
-        top = ctk.CTkFrame(self, fg_color=theme.CARD_BG, corner_radius=0)
-        top.pack(fill="x")
-        ctk.CTkLabel(top, text="🎵  Ses Kütüphanesi", font=theme.font(22, "bold")).pack(side="left", padx=20, pady=14)
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(fill="x", padx=24, pady=(18, 0))
+        ctk.CTkLabel(top, text="Sesler", font=theme.font(26, "bold")).pack(anchor="w")
+        ctk.CTkLabel(top, text="Zillerde çalacak şarkı ve sesleri buradan ekleyin.", font=theme.font(15),
+                     text_color=theme.MUTED).pack(anchor="w")
 
         body = ctk.CTkScrollableFrame(self, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=12, pady=8)
@@ -66,7 +61,6 @@ class LibraryWindow(ctk.CTkToplevel):
         self._build_footer()
         self.refresh()
         self._poll()
-        self.after(100, self.lift)
 
     # -- yapı ---------------------------------------------------------------------------------
 
@@ -85,7 +79,7 @@ class LibraryWindow(ctk.CTkToplevel):
                                 placeholder_text="https://www.youtube.com/watch?v=…")
         self.url.grid(row=0, column=0, sticky="ew")
         self.url.bind("<Return>", lambda e: self._start())
-        self.paste_btn = ctk.CTkButton(row, text="Yapıştır", width=90, height=38, fg_color="transparent",
+        self.paste_btn = ctk.CTkButton(row, text="Yapıştır", width=90, height=38, fg_color="transparent", hover_color=theme.ROW_ALT,
                                        border_width=1, text_color=theme.TEXT, command=self._paste)
         self.paste_btn.grid(row=0, column=1, padx=(8, 0))
         self.download_btn = ctk.CTkButton(row, text="⬇  İndir", width=120, height=38, font=theme.font(15, "bold"),
@@ -122,12 +116,12 @@ class LibraryWindow(ctk.CTkToplevel):
         row2 = ctk.CTkFrame(b, fg_color="transparent")
         row2.grid(row=5, column=0, sticky="w", pady=(12, 0))
         ctk.CTkLabel(row2, text="Ses dosyası bilgisayarınızda ya da USB bellekte mi?").pack(side="left")
-        self.file_btn = ctk.CTkButton(row2, text="Bilgisayardan ekle…", width=160, fg_color="transparent",
+        self.file_btn = ctk.CTkButton(row2, text="Bilgisayardan ekle…", width=160, fg_color="transparent", hover_color=theme.ROW_ALT,
                                       border_width=1, text_color=theme.TEXT, command=self._add_file)
         self.file_btn.pack(side="left", padx=10)
 
     def _build_list(self, parent):
-        self.list_card = Card(parent, "Kütüphanedeki sesler")
+        self.list_card = Card(parent, "Eldeki sesler")
         self.list_card.grid(row=1, column=0, sticky="ew", padx=4, pady=6)
         self.list_body = self.list_card.body
         self.list_body.grid_columnconfigure(1, weight=1)
@@ -138,8 +132,7 @@ class LibraryWindow(ctk.CTkToplevel):
         foot.pack(fill="x", padx=20, pady=(0, 12))
         self.footer_lbl = ctk.CTkLabel(foot, text="", text_color=theme.MUTED, font=theme.font(12))
         self.footer_lbl.pack(side="left")
-        ctk.CTkButton(foot, text="Kapat", width=110, command=self._close).pack(side="right")
-        self.update_btn = ctk.CTkButton(foot, text="yt-dlp'yi güncelle", width=150, fg_color="transparent",
+        self.update_btn = ctk.CTkButton(foot, text="İndirme aracını güncelle", width=190, fg_color="transparent", hover_color=theme.ROW_ALT,
                                         border_width=1, text_color=theme.TEXT, command=self._update_ytdlp)
         self.update_btn.pack(side="right", padx=10)
 
@@ -148,7 +141,7 @@ class LibraryWindow(ctk.CTkToplevel):
     def _bells_using(self, sound_id):
         cfg = self.app.cfg
         names = []
-        for k in BELL_TYPES:
+        for k in cfg["bells"]:
             bell = cfg["bells"][k]
             rot = bell.get("rotation") or {}
             if rot.get("enabled") and sound_id in (rot.get("pool") or []):
@@ -157,6 +150,7 @@ class LibraryWindow(ctk.CTkToplevel):
                 names.append(f"{BELL_NAMES[k]} (değişen ses{now})")
             elif bell.get("sound") == sound_id:
                 names.append(BELL_NAMES[k])
+        names += [ceremony.name(k) for k in ceremony.KEYS if ceremony.sound_of(cfg, k) == sound_id]
         names += [e.get("label") or "Ek zil" for e in cfg.get("extra_bells", []) if e.get("sound") == sound_id]
         return names
 
@@ -164,11 +158,11 @@ class LibraryWindow(ctk.CTkToplevel):
         for w in self.list_body.winfo_children():
             w.destroy()
         items = self.lib.items()
-        self.list_card.title_label.configure(text=f"Kütüphanedeki sesler ({len(items)})")
+        self.list_card.title_label.configure(text=f"Eldeki sesler ({len(items)})")
         if not items:
-            ctk.CTkLabel(self.list_body, text="Kütüphane boş. Yukarıdan bir bağlantı yapıştırarak ya da bilgisayardan "
+            ctk.CTkLabel(self.list_body, text="Henüz ses yok. Yukarıdan bir bağlantı yapıştırarak ya da bilgisayardan "
                                               "dosya seçerek ilk zil sesinizi ekleyin.",
-                         text_color=theme.MUTED, wraplength=760, justify="left").grid(row=0, column=0, columnspan=6,
+                         text_color=theme.MUTED, wraplength=620, justify="left").grid(row=0, column=0, columnspan=6,
                                                                                     sticky="w", pady=8)
         for r, item in enumerate(sorted(items, key=lambda i: i.get("added", ""), reverse=True)):
             sid = library.PREFIX + item["id"]
@@ -199,11 +193,11 @@ class LibraryWindow(ctk.CTkToplevel):
                 menu.set("Zile ata…")
                 menu.grid(row=0, column=col, rowspan=2, padx=4)
                 col += 1
-            ctk.CTkButton(row, text="🎯 Bölüm", width=86, fg_color="transparent", border_width=1,
+            ctk.CTkButton(row, text="🎯 Bölüm", width=86, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                           text_color=theme.TEXT, command=lambda i=item: self._choose_part(i)).grid(
                 row=0, column=col, rowspan=2, padx=4)
             col += 1
-            ctk.CTkButton(row, text="Adını değiştir", width=110, fg_color="transparent", border_width=1,
+            ctk.CTkButton(row, text="Adını değiştir", width=110, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                           text_color=theme.TEXT, command=lambda i=item: self._rename(i)).grid(
                 row=0, column=col, rowspan=2, padx=4)
             ctk.CTkButton(row, text="Sil", width=56, fg_color="transparent", border_width=1,
@@ -226,17 +220,21 @@ class LibraryWindow(ctk.CTkToplevel):
         bells[kind]["sound"] = sound_id
         self.app.update_config(bells=bells)
         if self.app.window is not None:
-            self.app.window.flash(f"✓  {bell_name} artık «{sounds.display_name(sound_id)}» çalacak")
+            self.app.window.flash(f"{bell_name} artık «{sounds.display_name(sound_id)}» çalacak")
         self._show_status(f"✓ {bell_name} artık «{sounds.display_name(sound_id)}» sesini çalacak.", theme.SUCCESS)
         self.assign_bar.grid_remove()
         self.refresh()
 
     def _choose_part(self, item):
-        PartDialog(self, self.app, item, on_saved=self.refresh)
+        old = getattr(self, "_part_dlg", None)
+        if old is not None and old.winfo_exists():
+            old.lift()
+            return
+        self._part_dlg = PartDialog(self, self.app, item, on_saved=self.refresh)
 
     def _rename(self, item):
-        dlg = ctk.CTkInputDialog(title="Adını değiştir", text=f"Yeni ad:\n(şu anki: {item['title']})")
-        name = dlg.get_input()
+        name = messagebox.askstring("Sesin adını değiştir", "Yeni adı yazın:", initial=item["title"], parent=self,
+                                    ok="Kaydet")
         if name and name.strip():
             self.lib.rename(item["id"], name.strip())
             self.refresh()
@@ -256,9 +254,13 @@ class LibraryWindow(ctk.CTkToplevel):
         self.lib.remove(item["id"])
         if used:
             cfg = self.app.cfg
-            for k in BELL_TYPES:
+            for k in cfg["bells"]:
                 if cfg["bells"][k].get("sound") == sid:
                     cfg["bells"][k]["sound"] = ""
+            for k in ceremony.KEYS:
+                item_cfg = cfg["ceremony"]["items"].get(k) or {}
+                if item_cfg.get("sound") == sid:
+                    item_cfg["sound"] = ""      # programla gelen kayda dönülür
             for e in cfg.get("extra_bells", []):
                 if e.get("sound") == sid:
                     e["sound"] = ""
@@ -476,7 +478,7 @@ class LibraryWindow(ctk.CTkToplevel):
                 self._show_status(error, theme.DANGER)
             else:
                 added, failed = result
-                text = f"✓ Listeden {len(added)} ses kütüphaneye eklendi."
+                text = f"✓ Listeden {len(added)} ses eklendi."
                 if failed:
                     text += f" {len(failed)} ses indirilemedi."
                 self._show_status(text, theme.SUCCESS if not failed else theme.TEXT)
@@ -500,7 +502,7 @@ class LibraryWindow(ctk.CTkToplevel):
     def _added(self, item):
         self._last_added = item["id"]
         self.refresh()
-        self._show_status(f"✓ Kütüphaneye eklendi: {item['title']}", theme.SUCCESS)
+        self._show_status(f"✓ Eklendi: {item['title']}", theme.SUCCESS)
         if self.allow_assign:
             self._offer_assign(library.PREFIX + item["id"])
 
@@ -565,20 +567,46 @@ class LibraryWindow(ctk.CTkToplevel):
             if error:
                 self._show_status(error, theme.DANGER)
             elif "zaten güncel" in version:
-                self._show_status(f"✓ yt-dlp zaten güncel ({version.split()[0]}).", theme.SUCCESS)
+                self._show_status(f"✓ İndirme aracı zaten güncel ({version.split()[0]}).", theme.SUCCESS)
             else:
-                self._show_status(f"✓ yt-dlp {version} indirildi. Kullanılması için program yeniden başlatılmalı.",
+                self._show_status(f"✓ İndirme aracı (yt-dlp {version}) indirildi. Kullanılması için program yeniden başlatılmalı.",
                                   theme.SUCCESS)
                 self._offer_restart()
         self._run(lambda cancel: downloader.update_ytdlp(lambda f, t: self._progress(f, t)), done)
 
-    def _close(self):
-        if self._busy and not messagebox.askyesno("İndirme sürüyor", "İndirme devam ediyor. İptal edip kapatılsın mı?",
-                                                  parent=self):
-            return
+    def can_close(self) -> bool:
+        """Pencere kapatılırken: süren indirme varsa sorulur."""
+        if self._busy and not messagebox.askyesno("İndirme sürüyor", "İndirme iptal edilip kapatılsın mı?",
+                                                  icon="warning", parent=self, yes="İptal et ve kapat"):
+            return False
         if self._cancel is not None:
             self._cancel.set()
         self.app.player.stop_preview()
+        return True
+
+
+class LibraryWindow(ctk.CTkToplevel):
+    """Ayarlar'daki ses seçim kutularından açılan ayrı pencere."""
+
+    def __init__(self, master, app, allow_assign=False, on_close=None):
+        super().__init__(master)
+        self.on_close = on_close
+        self.title("Okul Zili – Sesler")
+        fit_to_screen(self, 920, 760)
+        self.minsize(760, 480)
+        self.configure(fg_color=theme.WINDOW_BG)
+        self.transient(master.winfo_toplevel())
+        self.protocol("WM_DELETE_WINDOW", self._close)
+        bind_keys(self, self._close)
+        ctk.CTkButton(self, text="Bitti", width=130, height=42, font=theme.font(16, "bold"),
+                      command=self._close).pack(side="bottom", anchor="e", padx=20, pady=(0, 14))
+        self.panel = LibraryPanel(self, app, allow_assign=allow_assign)
+        self.panel.pack(fill="both", expand=True)
+        self.after(100, self.lift)
+
+    def _close(self):
+        if not self.panel.can_close():
+            return
         self.destroy()
         if self.on_close:
             self.on_close()
@@ -596,8 +624,9 @@ class PartDialog(ctk.CTkToplevel):
         self.title("Çalınacak bölüm")
         self.resizable(False, False)
         self.configure(fg_color=theme.CARD_BG)
-        self.transient(master)
+        self.transient(master.winfo_toplevel())
         self.protocol("WM_DELETE_WINDOW", self._close)
+        bind_keys(self, self._close, self._save)
         ctk.CTkLabel(self, text="🎯  Zilde çalınacak bölüm", font=theme.font(18, "bold")).pack(
             anchor="w", padx=22, pady=(18, 2))
         ctk.CTkLabel(self, text=item["title"], text_color=theme.MUTED).pack(anchor="w", padx=22)
@@ -625,7 +654,7 @@ class PartDialog(ctk.CTkToplevel):
         btns = ctk.CTkFrame(self, fg_color="transparent")
         btns.pack(fill="x", padx=22, pady=(10, 18))
         ctk.CTkButton(btns, text="▶ Bölümü dinle", width=130, command=self._preview).pack(side="left")
-        ctk.CTkButton(btns, text="Baştan çalsın", width=110, fg_color="transparent", border_width=1,
+        ctk.CTkButton(btns, text="Baştan çalsın", width=110, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=self._reset).pack(side="left", padx=8)
         ctk.CTkButton(btns, text="Kaydet", width=100, fg_color=theme.SUCCESS, hover_color=theme.SUCCESS_HOVER,
                       command=self._save).pack(side="right")

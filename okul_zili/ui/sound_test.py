@@ -64,7 +64,7 @@ class SoundTestDialog(ctk.CTkToplevel):
         bottom.pack(fill="x", padx=16, pady=(6, 14))
         self.status = ctk.CTkLabel(bottom, text="", anchor="w", font=theme.font(13))
         self.status.pack(side="left", fill="x", expand=True)
-        ctk.CTkButton(bottom, text="Kapat", width=100, fg_color="transparent", border_width=1,
+        ctk.CTkButton(bottom, text="Kapat", width=100, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=self._close).pack(side="right")
         ctk.CTkButton(bottom, text="■  Durdur", width=110, fg_color=theme.DANGER, hover_color=theme.DANGER_HOVER,
                       command=self._stop).pack(side="right", padx=8)

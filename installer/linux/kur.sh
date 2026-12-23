@@ -509,6 +509,8 @@ kur() {
     if [ "$CALISIYORDU" = 1 ]; then
         baslat --oz-restart
         iyi "Program yeni sürümle yeniden açıldı."
+    elif [ "$EVET" = 1 ] && [ -f "$VERI/kullanici_kapatti" ]; then
+        bilgi "Program bilerek kapatılmıştı; açılmadı."
     elif { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } && evet_mi "  Program şimdi açılsın mı?" E; then
         baslat
         iyi "Program açılıyor."

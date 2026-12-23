@@ -19,20 +19,21 @@ import subprocess
 import sys
 
 import customtkinter as ctk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog
 
 from .. import ISSUES_URL, __version__, autostart, backup, ceremony, clock, config, library, meb_takvim, paths, rotation, schedule, sounds, system, tts
-from ..config import (BELL_NAMES, BELL_TYPES, DEFAULT_ASSEMBLY_MINUTES, DEFAULT_BELL_SECONDS, DEFAULT_RING_SECONDS, LEVEL_DESCRIPTIONS, LEVEL_NAMES, LEVELS,
+from ..config import (BELL_NAMES, BELL_TYPES, DEFAULT_ASSEMBLY_MINUTES, DEFAULT_BELL_SECONDS, DEFAULT_RING_SECONDS, LEVEL_NAMES, LEVELS,
                       MAX_RING_SECONDS, MIN_RING_SECONDS, ring_seconds)
 from ..schedule import fmt_hm, parse_hm
-from ..turkish import DAYS, capitalize_first, ordinal_word
+from ..turkish import DAYS, capitalize_first, from_time, ordinal_word
+from . import dialogs as messagebox
 from . import theme
-from .widgets import Card, Spin, fit_to_screen, labeled_row, time_entry
+from .widgets import Card, Spin, labeled_row, roomy, time_entry
 
 LEVEL_RANK = {lv: i for i, lv in enumerate(LEVELS)}
 SHORT_DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 THEMES = {"system": "Sistem ile aynı", "light": "Açık", "dark": "Koyu"}
-OPEN_LIBRARY = "🎵 Kütüphaneyi aç / yeni ses ekle…"
+OPEN_LIBRARY = "+ Yeni ses ekle…"
 
 
 class SoundPicker(ctk.CTkFrame):
@@ -143,7 +144,7 @@ class RotationPanel(ctk.CTkFrame):
         ctk.CTkSwitch(self, text="🔀  Ses düzenli olarak değişsin (seçtiğiniz seslerden rastgele)",
                       variable=self.enabled, command=self._toggle, font=theme.font(13, "bold")).pack(anchor="w")
         self.body = ctk.CTkFrame(self, fg_color=theme.ROW_ALT, corner_radius=10)
-        top = ctk.CTkFrame(self.body, fg_color="transparent")
+        top = ctk.CTkFrame(self.body, fg_color="transparent", height=1)
         top.pack(fill="x", padx=12, pady=(10, 4))
         ctk.CTkLabel(top, text="Ne sıklıkla değişsin:").pack(side="left")
         self.period = ctk.CTkSegmentedButton(top, values=list(rotation.PERIODS.values()), command=self._period_changed)
@@ -152,13 +153,13 @@ class RotationPanel(ctk.CTkFrame):
         ctk.CTkLabel(self.body, text="Hangi sesler arasından seçilsin? (en az 1; her yeni dönemde bir öncekinden "
                                      "farklı biri seçilir)", text_color=theme.MUTED, font=theme.font(12)).pack(
             anchor="w", padx=12)
-        self.list = ctk.CTkFrame(self.body, fg_color="transparent")
+        self.list = ctk.CTkFrame(self.body, fg_color="transparent", height=1)
         self.list.pack(fill="x", padx=12, pady=4)
-        cur = ctk.CTkFrame(self.body, fg_color="transparent")
+        cur = ctk.CTkFrame(self.body, fg_color="transparent", height=1)
         cur.pack(fill="x", padx=12, pady=(4, 10))
         self.current_lbl = ctk.CTkLabel(cur, text="", anchor="w")
         self.current_lbl.pack(side="left")
-        ctk.CTkButton(cur, text="Şimdi değiştir", width=110, fg_color="transparent", border_width=1,
+        ctk.CTkButton(cur, text="Şimdi değiştir", width=110, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=self._change_now).pack(side="right")
         ctk.CTkButton(cur, text="▶ Dinle", width=80, command=self._preview).pack(side="right", padx=8)
         self.vars = {}
@@ -173,8 +174,8 @@ class RotationPanel(ctk.CTkFrame):
         self.vars = {}
         items = library.get_library().items()
         if not items:
-            ctk.CTkLabel(self.list, text="Kütüphane boş.", text_color=theme.MUTED).pack(side="left")
-            ctk.CTkButton(self.list, text="🎵 Kütüphaneyi aç", width=140, command=self.open_library).pack(
+            ctk.CTkLabel(self.list, text="Henüz ses yok.", text_color=theme.MUTED).pack(side="left")
+            ctk.CTkButton(self.list, text="+ Yeni ses ekle", width=140, command=self.open_library).pack(
                 side="left", padx=8)
         for i, item in enumerate(items):
             sid = library.PREFIX + item["id"]
@@ -255,13 +256,13 @@ class LessonTable(ctk.CTkFrame):
         self.fill_source = fill_source
         self.on_change = None   # saatler değişince çağrılır (ör. Sabah Zilleri yazıları güncellensin)
         self.rows = []
-        self.table = ctk.CTkFrame(self, fg_color="transparent")
+        self.table = ctk.CTkFrame(self, fg_color="transparent", height=1)
         self.table.pack(fill="x")
-        btns = ctk.CTkFrame(self, fg_color="transparent")
+        btns = ctk.CTkFrame(self, fg_color="transparent", height=1)
         btns.pack(fill="x", pady=(8, 0))
         ctk.CTkButton(btns, text="+ Ders ekle", width=110, command=self._add_after_last).pack(side="left")
         if fill_source:
-            ctk.CTkButton(btns, text="Otomatik saatlerle doldur", width=190, fg_color="transparent",
+            ctk.CTkButton(btns, text="Otomatik saatlerle doldur", width=190, fg_color="transparent", hover_color=theme.ROW_ALT,
                           border_width=1, text_color=theme.TEXT,
                           command=lambda: self.set_lessons(fill_source())).pack(side="left", padx=8)
         self.set_lessons(lessons)
@@ -275,7 +276,7 @@ class LessonTable(ctk.CTkFrame):
         self._renumber()
 
     def _add(self, start="", end=""):
-        row = ctk.CTkFrame(self.table, fg_color="transparent")
+        row = ctk.CTkFrame(self.table, fg_color="transparent", height=1)
         row.pack(fill="x", pady=2)
         lbl = ctk.CTkLabel(row, text="", width=70, anchor="w", font=theme.font(13, "bold"))
         lbl.pack(side="left")
@@ -336,49 +337,56 @@ class LessonTable(ctk.CTkFrame):
         return [[fmt_hm(a), fmt_hm(b)] for a, b in out]
 
 
-class SettingsWindow(ctk.CTkToplevel):
-    def __init__(self, master, app):
-        super().__init__(master)
+class SettingsWindow(ctk.CTkFrame):
+    """Ayarlar sayfası. on_close: kaydedilince ya da vazgeçilince çağrılır (ana pencere sayfayı kapatır)."""
+
+    def __init__(self, master, app, on_close=None):
+        super().__init__(master, fg_color="transparent", corner_radius=0)
         self.app = app
+        self.on_close = on_close
         self.cfg = copy.deepcopy(app.cfg)
         # Kaydederken üç yönlü birleştirme için: pencere açıkken başka yerden yapılan değişiklikler korunur.
         self._base_cfg = copy.deepcopy(app.cfg)
         self.level = self.cfg.get("level") or "basit"
-        self.title("Okul Zili – Ayarlar")
-        fit_to_screen(self, 1040, 800)
-        self.minsize(820, 520)
-        self.configure(fg_color=theme.WINDOW_BG)
-        self.transient(master)
         self._collectors = []
         self.tabs = None
 
-        top = ctk.CTkFrame(self, fg_color=theme.CARD_BG, corner_radius=0)
-        top.pack(fill="x")
-        ctk.CTkLabel(top, text="Ayarlar", font=theme.font(22, "bold")).pack(side="left", padx=20, pady=14)
-        lv = ctk.CTkFrame(top, fg_color="transparent")
-        lv.pack(side="right", padx=20)
-        ctk.CTkLabel(lv, text="Ayar düzeyi:", font=theme.font(13, "bold")).pack(side="left", padx=(0, 8))
-        self.level_seg = ctk.CTkSegmentedButton(
-            lv, values=[f"{LEVEL_NAMES[x]}" for x in LEVELS], command=self._on_level,
-            font=theme.font(13, "bold"), height=34)
-        self.level_seg.pack(side="left")
-        self.level_seg.set(LEVEL_NAMES[self.level])
-        self.level_desc = ctk.CTkLabel(self, text="", text_color=theme.MUTED, anchor="w", justify="left",
-                                       wraplength=900)
-        self.level_desc.pack(fill="x", padx=22, pady=(8, 0))
+        top = ctk.CTkFrame(self, fg_color="transparent", height=1)
+        top.pack(fill="x", padx=24, pady=(18, 6))
+        ctk.CTkLabel(top, text="Ayarlar", font=theme.font(26, "bold")).pack(side="left")
+        # Kaç ayar görüneceği (düzey) burada sessizce durur; ilk açılışta sorulmaz.
+        self.level_btn = ctk.CTkButton(top, text="", height=38, width=290, font=theme.font(14),
+                                       command=self._choose_level, **theme.OUTLINE)
+        self.level_btn.pack(side="right")
 
-        bottom = ctk.CTkFrame(self, fg_color="transparent")
-        bottom.pack(side="bottom", fill="x", padx=18, pady=12)
-        ctk.CTkButton(bottom, text="Kaydet", width=140, height=40, font=theme.font(15, "bold"),
+        bottom = ctk.CTkFrame(self, fg_color="transparent", height=1)
+        bottom.pack(side="bottom", fill="x", padx=24, pady=10)
+        ctk.CTkButton(bottom, text="Kaydet", width=170, height=46, font=theme.font(17, "bold"),
                       fg_color=theme.SUCCESS, hover_color=theme.SUCCESS_HOVER, text_color="white",
                       command=self._save).pack(side="right")
-        ctk.CTkButton(bottom, text="Vazgeç", width=110, height=40, fg_color="transparent", border_width=1,
+        ctk.CTkButton(bottom, text="Vazgeç", width=120, height=46, font=theme.font(16), fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=self._cancel).pack(side="right", padx=10)
-        self.protocol("WM_DELETE_WINDOW", self._cancel)
 
         self._build_tabs()
         self._baseline = self._snapshot()
-        self.after(100, self.lift)
+
+    def refresh(self):
+        """Ana pencere sayfayı gösterirken çağırır; ayarlar açılışta okunduğu için yapılacak iş yok."""
+
+    def show_tab(self, name):
+        if name not in self._pages and self.level == "kolay":
+            self._on_level(LEVEL_NAMES["basit"])     # «Çok Kolay» düzeyde ders saatleri sekmesi yoktur
+        if name in self._pages:
+            self.tabs.set(name)
+
+    def _choose_level(self):
+        from .level_dialog import LevelDialog
+        old = getattr(self, "_level_dlg", None)
+        if old is not None and old.winfo_exists():
+            old.lift()
+            return
+        self._level_dlg = LevelDialog(self.winfo_toplevel(), self.level,
+                                      on_select=lambda lv: self._on_level(LEVEL_NAMES[lv]))
 
     # -- düzen --------------------------------------------------------------
 
@@ -392,11 +400,10 @@ class SettingsWindow(ctk.CTkToplevel):
         self._pickers = []
         self._assembly_var = None
         self._assembly_widgets = []
-        self.level_desc.configure(text=f"{LEVEL_NAMES[self.level]}: {LEVEL_DESCRIPTIONS[self.level]}")
+        self.level_btn.configure(text=f"Görünen ayarlar: {LEVEL_NAMES[self.level]}  ·  Değiştir")
         self.tabs = ctk.CTkTabview(self, fg_color=theme.WINDOW_BG, segmented_button_selected_color=theme.ACCENT,
                                    command=lambda: self._ensure_built(self.tabs.get()))
         self.tabs.pack(fill="both", expand=True, padx=12)
-        self.tabs._segmented_button.configure(font=theme.font(13, "bold"), height=34)
         if self.level == "kolay":
             pages = [("Temel Ayarlar", self._tab_easy)]
         else:
@@ -428,6 +435,9 @@ class SettingsWindow(ctk.CTkToplevel):
         for name, _ in pages:
             self.tabs.add(name)
         self.tabs.set(keep if keep in self._pages else pages[0][0])
+        many = len(self._pages) > 5
+        self.tabs._segmented_button.configure(font=theme.font(13 if many else 16, "bold"), height=40)
+        roomy(self.tabs._segmented_button, 8 if many else 34)
 
     def _ensure_built(self, name):
         if name in getattr(self, "_built", set()) or name not in self._pages:
@@ -450,7 +460,7 @@ class SettingsWindow(ctk.CTkToplevel):
         if win is not None and win.winfo_exists():
             win.lift()
             return
-        self._library_win = LibraryWindow(self, self.app, allow_assign=False, on_close=self._refresh_pickers)
+        self._library_win = LibraryWindow(self.winfo_toplevel(), self.app, allow_assign=False, on_close=self._refresh_pickers)
 
     def _refresh_pickers(self):
         if not self.winfo_exists():
@@ -487,7 +497,6 @@ class SettingsWindow(ctk.CTkToplevel):
         if new == self.level:
             return
         if not self._collect():
-            self.level_seg.set(LEVEL_NAMES[self.level])
             return
         self.level = new
         self.cfg["level"] = new
@@ -566,7 +575,7 @@ class SettingsWindow(ctk.CTkToplevel):
             if adv:
                 timing.update(assembly_name=adv["name"].get(), assembly_time=adv["time"].get().strip(),
                               assembly_keep_student=bool(adv["keep"].get()))
-                adv["hint"].configure(text=f"boş = ilk dersten dakika önce · {fmt_hm(first)}'dan önce olmalı")
+                adv["hint"].configure(text=f"boş = ilk dersten dakika önce · {from_time(fmt_hm(first))} önce olmalı")
             at = schedule.assembly_minute({"timing": timing}, first)
             name = schedule.assembly_name({"timing": timing})
             keep = bool(timing.get("assembly_keep_student"))
@@ -607,7 +616,7 @@ class SettingsWindow(ctk.CTkToplevel):
         saved_first: toplanmış ayarlara göre pazartesi ilk dersin dakikası (sabit saat bundan önce olmalı)."""
         outer = ctk.CTkFrame(b, fg_color=theme.ROW_ALT, corner_radius=10)
         outer.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(10, 0))
-        box = ctk.CTkFrame(outer, fg_color="transparent")
+        box = ctk.CTkFrame(outer, fg_color="transparent", height=1)
         box.pack(fill="x", padx=12, pady=(0, 4))
         ctk.CTkLabel(box, text="Gelişmiş toplanma ayarları", font=theme.font(13, "bold")).grid(
             row=0, column=0, columnspan=4, sticky="w", pady=(10, 4))
@@ -619,7 +628,7 @@ class SettingsWindow(ctk.CTkToplevel):
         labeled_row(box, 2, "Sabit saat", fixed)
         hint = ctk.CTkLabel(box, text="", text_color=theme.MUTED, font=theme.font(12), anchor="w")
         hint.grid(row=2, column=2, sticky="w", padx=(10, 0))   # ilk ders saati değişince güncellenir
-        days_row = ctk.CTkFrame(box, fg_color="transparent")
+        days_row = ctk.CTkFrame(box, fg_color="transparent", height=1)
         chosen = set(t.get("assembly_days") or range(7))
         day_vars = []
         for i, d in enumerate(("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")):
@@ -690,9 +699,9 @@ class SettingsWindow(ctk.CTkToplevel):
                 d = dur.get()
             except ValueError:
                 d = None
-            self.app.player.preview_sound(rotation.effective_sound(cfg["bells"]["ogretmen"]), d)
+            self.app.player.preview_sound(rotation.effective_sound(cfg["bells"]["ogretmen"]), d, int(vol.get()))
         ctk.CTkButton(b, text="▶ Sesi dene", width=110, command=try_sound).grid(row=0, column=3, padx=8)
-        ctk.CTkButton(b, text="🔊 Ses testi…", width=110, fg_color="transparent", border_width=1,
+        ctk.CTkButton(b, text="🔊 Ses testi…", width=110, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=self._open_sound_test).grid(row=1, column=3, padx=8)
 
         self._collectors.append(self._morning_card(f)[0])
@@ -704,14 +713,13 @@ class SettingsWindow(ctk.CTkToplevel):
         if not autostart.supported():
             cb.configure(state="disabled", text=cb.cget("text") + " – bu sistemde desteklenmiyor")
         tray_var = ctk.BooleanVar(value=cfg.get("tray_on_close", True))
-        ctk.CTkCheckBox(b, text="Pencere kapatılınca program saatin yanındaki simgede (tepside) çalışmaya devam "
-                                "etsin (önerilir)", variable=tray_var).grid(row=1, column=0, columnspan=3,
+        ctk.CTkCheckBox(b, text="Pencere kapatılınca program çalışmaya devam etsin (önerilir)", variable=tray_var).grid(row=1, column=0, columnspan=3,
                                                                            sticky="w", pady=4)
         start_tray_var = ctk.BooleanVar(value=cfg.get("start_in_tray", True))
         ctk.CTkCheckBox(b, text="Bilgisayar açılınca pencere açılmadan, simge olarak başlasın (önerilir)",
                         variable=start_tray_var).grid(row=2, column=0, columnspan=3, sticky="w", pady=4)
 
-        self._hint(f, "Ders saatlerini veya zil seslerini değiştirmek için yukarıdan «Basit» düzeyini seçin.")
+        self._hint(f, "Ders saatlerini veya zil seslerini değiştirmek için sayfanın üstünden «Basit» düzeyini seçin.")
         self._help_card(f, wizard=False)
 
         def collect():
@@ -747,13 +755,9 @@ class SettingsWindow(ctk.CTkToplevel):
         if not autostart.supported():
             cb.configure(state="disabled", text=cb.cget("text") + " – bu sistemde desteklenmiyor")
         toggles = [
-            ("tray_on_close", ("Pencere kapatılınca program kapanmasın, saatin yanındaki simgede (tepside) çalışmaya devam etsin "
-                               "(önerilir)" + (" – panel simge göstermiyorsa görev çubuğuna küçülür"
-                                               if system.IS_LINUX else "")), True),
-            ("start_in_tray", "Bilgisayar açılınca pencere açılmadan, saatin yanındaki simge olarak başlasın "
-                              "(önerilir)", True),
-            ("watchdog", "Program beklenmedik şekilde kapanırsa 5 dakika içinde kendiliğinden yeniden açılsın "
-                         "(önerilir)", system.watchdog_supported()),
+            ("tray_on_close", ("Pencere kapatılınca program çalışmaya devam etsin (önerilir)"), True),
+            ("start_in_tray", "Bilgisayar açılınca pencere açılmasın, saatin yanındaki simgede başlasın (önerilir)", True),
+            ("watchdog", "Program beklenmedik kapanırsa 5 dakika içinde yeniden açılsın (önerilir)", system.watchdog_supported()),
             ("keep_awake", "Okul saatlerinde bilgisayar uyku moduna geçmesin (önerilir)", True),
         ]
         toggle_vars = {}
@@ -767,9 +771,8 @@ class SettingsWindow(ctk.CTkToplevel):
             toggle_vars[key] = var
             r += 1
         self._hint(b, "Program tamamen kapatılmak istenirse saatin yanındaki zil simgesine sağ tıklayıp "
-                      "«Programı kapat» seçilir" + (" (ya da ana ekranın sağ altındaki «⏻ Programı kapat»)"
-                                                    if system.IS_LINUX else "") +
-                      ". Bilerek kapatılan program kendiliğinden yeniden açılmaz.", row=r)
+                      "«Programı kapat» seçilir ya da soldaki menüden «Programı kapat»a basılır. "
+                      "Bilerek kapatılan program kendiliğinden yeniden açılmaz.", row=r)
         r += 1
         exit_var = ctk.BooleanVar(value=cfg.get("confirm_exit", True))
         if self._at_least("uzman"):
@@ -786,8 +789,7 @@ class SettingsWindow(ctk.CTkToplevel):
             ctk.CTkCheckBox(b, text=text, variable=var).grid(row=r, column=0, columnspan=3, sticky="w", pady=4)
             toggle_vars[key] = var
         net_var = ctk.BooleanVar(value=cfg.get("use_network_time", False))
-        ctk.CTkCheckBox(b, text="Saati internetten al: ziller bilgisayarın saatine göre değil, internet saatine göre "
-                                "çalsın", variable=net_var).grid(row=len(checks), column=0, columnspan=3, sticky="w",
+        ctk.CTkCheckBox(b, text="Ziller internet saatine göre çalsın (bilgisayarın saati yanlışsa işe yarar)", variable=net_var).grid(row=len(checks), column=0, columnspan=3, sticky="w",
                                                                   pady=4)
         toggle_vars["use_network_time"] = net_var
         self._hint(b, "Bilgisayarın saati yanlışsa (ör. pili bitmiş eski bilgisayar) işe yarar. Saat 30 dakikada bir "
@@ -822,10 +824,10 @@ class SettingsWindow(ctk.CTkToplevel):
         b = self._card(f, "Tam Yedek", "Ayarlar ve kütüphanedeki bütün sesler tek bir dosyaya kaydedilir. Yeni bir "
                                        "bilgisayara geçerken ya da bilgisayar sıfırlanınca her şey bu dosyadan "
                                        "geri yüklenir.")
-        row = ctk.CTkFrame(b, fg_color="transparent")
+        row = ctk.CTkFrame(b, fg_color="transparent", height=1)
         row.grid(row=0, column=0, sticky="w")
         ctk.CTkButton(row, text="💾  Tam yedek al…", width=170, command=self._full_backup).pack(side="left")
-        ctk.CTkButton(row, text="Tam yedekten geri yükle…", width=200, fg_color="transparent", border_width=1,
+        ctk.CTkButton(row, text="Tam yedekten geri yükle…", width=200, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=self._full_restore).pack(side="left", padx=8)
 
         self._help_card(f, wizard=True)
@@ -863,11 +865,21 @@ class SettingsWindow(ctk.CTkToplevel):
             modes = {"auto": "Süreleri gireyim, saatler hesaplansın", "manual": "Her dersin saatini tek tek gireyim"}
             seg = ctk.CTkSegmentedButton(b, values=list(modes.values()))
             seg.set(modes[cfg.get("schedule_mode", "auto")])
+            roomy(seg)
             seg.grid(row=0, column=0, sticky="w")
 
             def on_mode(value):
                 old = cfg.get("schedule_mode", "auto")
-                cfg["schedule_mode"] = next(k for k, v in modes.items() if v == value)
+                new = next(k for k, v in modes.items() if v == value)
+                if new == "manual" and old == "auto":
+                    if not self._collect():
+                        seg.set(modes[old])
+                        return
+                    # Elle girişe geçilince tablo, o ana kadarki hesaplanan saatlerle başlasın; yoksa hiç
+                    # düzenlenmemiş örnek saatler okulun saatlerinin yerine geçerdi.
+                    if cfg["manual_lessons"] == config.DEFAULTS["manual_lessons"]:
+                        cfg["manual_lessons"] = [[fmt_hm(a), fmt_hm(e)] for a, e in schedule.auto_lessons(t)]
+                cfg["schedule_mode"] = new
                 if not self._rebuild():
                     cfg["schedule_mode"] = old
                     seg.set(modes[old])
@@ -921,9 +933,6 @@ class SettingsWindow(ctk.CTkToplevel):
         else:
             table.on_change = morning_refresh
 
-        def lessons_now():
-            return schedule.lessons_for_weekday(dict(cfg, day_overrides={}), 0)
-
         def collect():
             if auto_widgets:
                 first, count, length, brk, lunch_after, lunch = auto_widgets
@@ -941,13 +950,15 @@ class SettingsWindow(ctk.CTkToplevel):
                 t["student_offset"] = offset.get()
             except ValueError as exc:
                 raise ValueError(f"Öğrenci zili: {exc}")
-            shortest = min((b[0] - a[1] for a, b in zip(lessons_now(), lessons_now()[1:])), default=None)
+            if auto_widgets:
+                self._check_day_length(t, "Ders süreleri")
+            second_collect()
+            shortest = self._shortest_break(cfg)
             if t["student_offset"] and shortest is not None and t["student_offset"] >= shortest:
                 raise ValueError(f"Öğrenci zili dersten {t['student_offset']} dakika önce çalacak şekilde ayarlı, "
                                  f"ancak en kısa teneffüs {shortest} dakika. Öğrenci zili teneffüsten önce "
                                  f"çalamayacağı için bazı öğrenci zilleri çalmaz. Lütfen "
                                  f"{max(0, shortest - 1)} dakika veya daha az girin.")
-            second_collect()
             # Sabah zilleri en son: toplanma zilinin sabit saati yeni ders saatlerine göre denetlenir.
             morning_collect()
         self._collectors.append(collect)
@@ -955,18 +966,18 @@ class SettingsWindow(ctk.CTkToplevel):
         b = self._card(f, "Ders Saatlerini Paylaş", "Ders saatlerini (ikili öğretim dahil) küçük bir dosyaya kaydedip "
                                                     "başka bir okula verebilir ya da başka bir okulun dosyasını "
                                                     "yükleyebilirsiniz. Sesler ve diğer ayarlar dosyaya girmez.")
-        row = ctk.CTkFrame(b, fg_color="transparent")
+        row = ctk.CTkFrame(b, fg_color="transparent", height=1)
         row.grid(row=0, column=0, sticky="w")
         ctk.CTkButton(row, text="Ders saatlerini dışa aktar…", width=200,
                       command=self._export_timetable).pack(side="left")
-        ctk.CTkButton(row, text="Şablon dosyası yükle…", width=180, fg_color="transparent", border_width=1,
+        ctk.CTkButton(row, text="Şablon dosyası yükle…", width=180, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=self._import_timetable).pack(side="left", padx=8)
 
         # Önizleme
         b = self._card(f, "Önizleme", "Ayarlarınıza göre bir okul gününün zil çizelgesi.")
         b.grid_columnconfigure(0, weight=1)
         b.grid_columnconfigure(9, weight=0)
-        row = ctk.CTkFrame(b, fg_color="transparent")
+        row = ctk.CTkFrame(b, fg_color="transparent", height=1)
         row.grid(row=0, column=0, sticky="w")
         box = ctk.CTkTextbox(b, height=260, font=ctk.CTkFont(family="Consolas", size=13))
         box.grid(row=1, column=0, sticky="ew", pady=(6, 0))
@@ -996,26 +1007,40 @@ class SettingsWindow(ctk.CTkToplevel):
         ctk.CTkButton(row, text="Önizlemeyi güncelle", command=preview).pack(side="left", padx=8)
         self.after(50, preview)
 
+    @staticmethod
+    def _check_day_length(timing, what):
+        lessons = schedule.auto_lessons(timing)
+        if len(lessons) < int(timing["lesson_count"]):
+            raise ValueError(f"{what}: {timing['lesson_count']} ders gece yarısını geçiyor (ancak {len(lessons)} ders "
+                             "sığıyor). Ders sayısını ya da süreleri azaltın.")
+
+    @staticmethod
+    def _shortest_break(cfg):
+        """Bütün gruplardaki ve güne özel saatlerdeki en kısa teneffüs (dakika); hiç yoksa None."""
+        days = [schedule.lessons_for_weekday(cfg, wd) for wd in cfg.get("active_days") or [0]]
+        days.append(schedule.second_shift_lessons(cfg))
+        return min((b[0] - a[1] for lessons in days for a, b in zip(lessons, lessons[1:])), default=None)
+
     def _help_card(self, f, wizard):
         b = self._card(f, "Yardım", f"Okul Zili {__version__} · ücretsiz ve açık kaynaklı (MIT lisansı)")
-        row = ctk.CTkFrame(b, fg_color="transparent")
+        row = ctk.CTkFrame(b, fg_color="transparent", height=1)
         row.grid(row=0, column=0, sticky="w")
-        ctk.CTkButton(row, text="Sorun bildir / öneri gönder", width=200, fg_color="transparent", border_width=1,
+        ctk.CTkButton(row, text="Sorun bildir / öneri gönder", width=200, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=lambda: webbrowser.open(ISSUES_URL)).pack(side="left")
-        ctk.CTkButton(row, text="Hakkında", width=110, fg_color="transparent", border_width=1, text_color=theme.TEXT,
+        ctk.CTkButton(row, text="Hakkında", width=110, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1, text_color=theme.TEXT,
                       command=self._open_credits).pack(side="left", padx=(8, 0))
         if wizard:
-            ctk.CTkButton(row, text="Kurulum sihirbazını yeniden aç", width=220, fg_color="transparent",
+            ctk.CTkButton(row, text="Kurulum sihirbazını yeniden aç", width=220, fg_color="transparent", hover_color=theme.ROW_ALT,
                           border_width=1, text_color=theme.TEXT, command=self._rerun_wizard).pack(side="left", padx=8)
 
     def _open_sound_test(self):
         window = self.app.window
         if window is not None:
-            window.open_sound_test(master=self)
+            window.open_sound_test()
 
     def _open_credits(self):
-        from .credits import CreditsDialog
-        CreditsDialog(self)
+        if self.app.window is not None:
+            self.app.window.open_credits()
 
     def _rerun_wizard(self):
         unsaved = self._snapshot() != self._baseline
@@ -1033,8 +1058,17 @@ class SettingsWindow(ctk.CTkToplevel):
             window.after(100, window.open_setup_wizard)
 
     def _cancel_without_prompt(self):
+        self._finish()
+
+    def _finish(self):
+        """Sayfayı kapatır."""
         self.app.player.stop_preview()
+        dlg = getattr(self, "_library_win", None)
+        if dlg is not None and dlg.winfo_exists():
+            dlg.destroy()
         self.destroy()
+        if self.on_close:
+            self.on_close()
 
     def _second_shift_card(self, f):
         """İkili öğretim (sabahçı / öğlenci) kartı. Toplama işlevini döndürür."""
@@ -1056,6 +1090,10 @@ class SettingsWindow(ctk.CTkToplevel):
         if not sec.get("enabled"):
             return lambda: None
         st = sec.setdefault("timing", {})
+        if not self._at_least("gelismis") and sec.get("schedule_mode") == "manual":
+            self._hint(b, "Öğlencilerin ders saatleri tek tek girilmiş. Değiştirmek için sayfanın üstünden "
+                          "«Gelişmiş» düzeyini seçin.", row=1)
+            return lambda: None
         manual = cfg.get("schedule_mode") == "manual" and self._at_least("gelismis")
         sec["schedule_mode"] = "manual" if manual else "auto"
         if manual:
@@ -1158,7 +1196,7 @@ class SettingsWindow(ctk.CTkToplevel):
         vol_lbl.grid(row=0, column=2, padx=8)
         ctk.CTkButton(b, text="■ Durdur", width=90, fg_color=theme.DANGER, hover_color=theme.DANGER_HOVER,
                       command=self.app.player.stop_preview).grid(row=0, column=3, padx=8)
-        ctk.CTkButton(b, text="🔊 Ses testi…", width=110, fg_color="transparent", border_width=1,
+        ctk.CTkButton(b, text="🔊 Ses testi…", width=110, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=self._open_sound_test).grid(row=0, column=4, padx=(0, 8))
 
         pickers = {}
@@ -1174,7 +1212,7 @@ class SettingsWindow(ctk.CTkToplevel):
                 self._assembly_widgets.append(b.master)
             ctk.CTkFrame(b, width=6, height=30, corner_radius=3, fg_color=theme.BELL_COLORS[kind]).grid(
                 row=0, column=0, rowspan=3, sticky="ns", padx=(0, 10))
-            opt = ctk.CTkFrame(b, fg_color="transparent")
+            opt = ctk.CTkFrame(b, fg_color="transparent", height=1)
             opt.grid(row=1, column=1, sticky="w", pady=(8, 0))
             ctk.CTkLabel(opt, text="Çalma süresi:").pack(side="left")
             dur = duration_spin(opt, bell.get("duration"))
@@ -1231,13 +1269,13 @@ class SettingsWindow(ctk.CTkToplevel):
             picker = SoundPicker(b, self.app.player, ceremony.sound_of(self.cfg, key),
                                  open_library=self._open_library, allow_none=False)
             picker.grid(row=r, column=1, sticky="w", pady=4)
-            ctk.CTkButton(b, text="⬇ İnternetten indir", width=150, fg_color="transparent", border_width=1,
+            ctk.CTkButton(b, text="⬇ İnternetten indir", width=150, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                           text_color=theme.TEXT, command=lambda k=key: self._download_ceremony(k)).grid(
                 row=r, column=2, sticky="w", padx=8, pady=4)
             self._pickers.append(picker)
             pickers[key] = picker
         self._ceremony_pickers = pickers
-        opt = ctk.CTkFrame(b, fg_color="transparent")
+        opt = ctk.CTkFrame(b, fg_color="transparent", height=1)
         opt.grid(row=len(ceremony.KEYS), column=0, columnspan=3, sticky="w", pady=(10, 0))
         ctk.CTkLabel(opt, text="Tören ses düzeyi:").pack(side="left")
         vol_lbl = ctk.CTkLabel(opt, text=f"%{cer.get('volume', 100)}", width=50)
@@ -1248,7 +1286,7 @@ class SettingsWindow(ctk.CTkToplevel):
         vol_lbl.pack(side="left")
         show = ctk.BooleanVar(value=cer.get("show", True))
         confirm = ctk.BooleanVar(value=cer.get("confirm", True))
-        checks = ctk.CTkFrame(b, fg_color="transparent")
+        checks = ctk.CTkFrame(b, fg_color="transparent", height=1)
         checks.grid(row=len(ceremony.KEYS) + 1, column=0, columnspan=3, sticky="w", pady=(8, 0))
         ctk.CTkCheckBox(checks, text="Ana ekranda tören düğmeleri görünsün", variable=show).pack(side="left")
         if self._at_least("gelismis"):
@@ -1289,7 +1327,7 @@ class SettingsWindow(ctk.CTkToplevel):
         cfg = self.cfg
         b = self._card(f, "Okul Günleri", "Zillerin çalacağı günleri seçin.")
         day_vars = []
-        row = ctk.CTkFrame(b, fg_color="transparent")
+        row = ctk.CTkFrame(b, fg_color="transparent", height=1)
         row.grid(row=0, column=0, columnspan=3, sticky="w")
         for i, d in enumerate(DAYS):
             v = ctk.BooleanVar(value=i in cfg["active_days"])
@@ -1300,9 +1338,9 @@ class SettingsWindow(ctk.CTkToplevel):
                                       "bırakabilirsiniz. Tarihleri GG.AA.YYYY biçiminde yazın (ör. 29.10.2026). "
                                       "Yarım günlük tatillerde «Saatten itibaren» kutusuna zillerin susacağı saati "
                                       "yazın (ör. 28 Ekim için 13:00).")
-        holder = ctk.CTkFrame(b, fg_color="transparent")
+        holder = ctk.CTkFrame(b, fg_color="transparent", height=1)
         holder.grid(row=0, column=0, columnspan=3, sticky="ew")
-        head = ctk.CTkFrame(holder, fg_color="transparent")
+        head = ctk.CTkFrame(holder, fg_color="transparent", height=1)
         head.pack(fill="x")
         for text, w in (("Tatilin adı", 260), ("Başlangıç", 120), ("Bitiş", 120), ("Saatten itibaren", 110)):
             ctk.CTkLabel(head, text=text, width=w, anchor="w", font=theme.font(12, "bold")).pack(side="left", padx=3)
@@ -1315,7 +1353,7 @@ class SettingsWindow(ctk.CTkToplevel):
                 return ""
 
         def add(name="", start="", end="", from_="", meb=None):
-            r = ctk.CTkFrame(holder, fg_color="transparent")
+            r = ctk.CTkFrame(holder, fg_color="transparent", height=1)
             r.pack(fill="x", pady=2)
             n = ctk.CTkEntry(r, width=260, placeholder_text="ör. Yarıyıl Tatili")
             s = ctk.CTkEntry(r, width=120, placeholder_text="GG.AA.YYYY")
@@ -1390,11 +1428,11 @@ class SettingsWindow(ctk.CTkToplevel):
                 if d.strftime("%d.%m.%Y") not in existing:
                     add(name, d.isoformat(), d.isoformat())
 
-        btns = ctk.CTkFrame(b, fg_color="transparent")
+        btns = ctk.CTkFrame(b, fg_color="transparent", height=1)
         btns.grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
         ctk.CTkButton(btns, text="+ Tatil ekle", width=110, command=add).pack(side="left")
         ctk.CTkButton(btns, text="📅  MEB çalışma takvimini ekle", command=add_meb).pack(side="left", padx=8)
-        ctk.CTkButton(btns, text="Yalnızca resmî tatiller", fg_color="transparent", border_width=1,
+        ctk.CTkButton(btns, text="Yalnızca resmî tatiller", fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=add_official).pack(side="left")
         self._hint(b, "MEB takvimi; ara tatilleri, yarıyıl tatilini, dinî ve resmî bayramları ve yaz tatilini tek "
                       "tıkla ekler (Bakanlığın açıkladığı tarihlere göre).", row=2)
@@ -1496,7 +1534,7 @@ class SettingsWindow(ctk.CTkToplevel):
                 n = tts.clear_cache()
                 messagebox.showinfo("Önbellek", f"{n} kayıtlı anons silindi. Gerektiğinde yeniden hazırlanacak.",
                                     parent=self)
-            ctk.CTkButton(b, text="Kayıtlı anonsları sil", fg_color="transparent", border_width=1,
+            ctk.CTkButton(b, text="Kayıtlı anonsları sil", fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                           text_color=theme.TEXT, command=clear).grid(row=5, column=0, sticky="w", pady=(10, 0))
             expert = dict(engine=engine, rate=rate, volume=tvol, pause=pause, off_menu=off_menu,
                           off_voices=off_voices)
@@ -1623,7 +1661,7 @@ class SettingsWindow(ctk.CTkToplevel):
             card = ctk.CTkFrame(holder, fg_color=theme.CARD_BG, corner_radius=12)
             card.grid(row=next_row[0], column=0, sticky="ew", pady=5, padx=4)
             next_row[0] += 1
-            line1 = ctk.CTkFrame(card, fg_color="transparent")
+            line1 = ctk.CTkFrame(card, fg_color="transparent", height=1)
             line1.pack(fill="x", padx=12, pady=(10, 4))
             en = ctk.BooleanVar(value=e.get("enabled", True))
             ctk.CTkCheckBox(line1, text="Etkin", variable=en, width=70).pack(side="left")
@@ -1639,7 +1677,7 @@ class SettingsWindow(ctk.CTkToplevel):
                 ctk.CTkCheckBox(line1, text=d, variable=v, width=56, checkbox_width=18,
                                 checkbox_height=18).pack(side="left", padx=(6 if i == 0 else 0, 0))
                 day_vars.append(v)
-            line2 = ctk.CTkFrame(card, fg_color="transparent")
+            line2 = ctk.CTkFrame(card, fg_color="transparent", height=1)
             line2.pack(fill="x", padx=12, pady=(0, 10))
             dur = duration_spin(line2, e.get("duration"))
             picker = SoundPicker(line2, self.app.player, e.get("sound", ""), open_library=self._open_library,
@@ -1658,7 +1696,7 @@ class SettingsWindow(ctk.CTkToplevel):
             ctk.CTkLabel(line2, text="ya da").pack(side="left", padx=(4, 4))
             dur.pack(side="left")
             toggle_full()
-            line3 = ctk.CTkFrame(card, fg_color="transparent")
+            line3 = ctk.CTkFrame(card, fg_color="transparent", height=1)
             line3.pack(fill="x", padx=12, pady=(0, 10))
             text = ctk.CTkEntry(line3, width=520, placeholder_text="Anons metni (isteğe bağlı)")
             if e.get("text"):
@@ -1690,17 +1728,17 @@ class SettingsWindow(ctk.CTkToplevel):
             add(e)
         refresh_empty()
 
-        btns = ctk.CTkFrame(f, fg_color="transparent")
+        btns = ctk.CTkFrame(f, fg_color="transparent", height=1)
         btns.grid(row=2, column=0, sticky="w", pady=8, padx=4)
         ctk.CTkButton(btns, text="+ Ek zil ekle", command=add).pack(side="left")
         ctk.CTkLabel(btns, text="Hazır örnekler:", text_color=theme.MUTED).pack(side="left", padx=(16, 0))
-        ctk.CTkButton(btns, text="Pazartesi bayrak töreni", fg_color="transparent", border_width=1,
+        ctk.CTkButton(btns, text="Pazartesi bayrak töreni", fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=lambda: add({
                           "enabled": True, "time": "08:20", "days": [0], "label": "Bayrak Töreni",
                           "sound": "", "full": True,
                           "text": "Sevgili öğrenciler, bayrak töreni için okul bahçesinde toplanınız."})).pack(
             side="left", padx=8)
-        ctk.CTkButton(btns, text="Cuma haftayı kapatma", fg_color="transparent", border_width=1,
+        ctk.CTkButton(btns, text="Cuma haftayı kapatma", fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=lambda: add({
                           "enabled": True, "time": "15:25", "days": [4], "label": "Bayrak Töreni (Cuma)",
                           "sound": "", "full": True,
@@ -1741,7 +1779,7 @@ class SettingsWindow(ctk.CTkToplevel):
         state = {k: list(v) for k, v in cfg.get("disabled_bells", {}).items()}
         self._hint(f, "İşareti kaldırılan zil çalmaz. «Her gün» seçiliyken kapatılan zil bütün günlerde kapalıdır; "
                       "bir gün seçerek yalnızca o güne özel kapatabilirsiniz. Yalnızca bugün için kapatmak "
-                      "isterseniz ana ekrandaki «Kapat» düğmesini kullanın.", row=0)
+                      "isterseniz «Bugünün Zilleri» sayfasındaki «Bugün çalma» düğmesini kullanın.", row=0)
         choices = ["Her gün"] + DAYS
         seg = ctk.CTkSegmentedButton(f, values=choices)
         seg.grid(row=1, column=0, sticky="w", pady=8, padx=4)
@@ -1828,7 +1866,7 @@ class SettingsWindow(ctk.CTkToplevel):
             ctk.CTkLabel(b, text=name, font=theme.font(14, "bold"), anchor="w").grid(row=r, column=0, sticky="w")
             ctk.CTkLabel(b, text=summary(p), text_color=theme.MUTED, anchor="w").grid(
                 row=r, column=1, sticky="w", padx=12)
-            row = ctk.CTkFrame(b, fg_color="transparent")
+            row = ctk.CTkFrame(b, fg_color="transparent", height=1)
             row.grid(row=r, column=2, sticky="e", pady=3)
 
             def use(name=name):
@@ -1843,7 +1881,7 @@ class SettingsWindow(ctk.CTkToplevel):
                 del cfg["profiles"][name]
                 cfg["profile_dates"] = [d for d in cfg["profile_dates"] if d.get("profile") != name]
             ctk.CTkButton(row, text="Her gün kullan", width=110, command=lambda u=use: act(u)).pack(side="left")
-            ctk.CTkButton(row, text="Şu anki ayarlarla güncelle", width=170, fg_color="transparent", border_width=1,
+            ctk.CTkButton(row, text="Şu anki ayarlarla güncelle", width=170, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                           text_color=theme.TEXT, command=lambda o=overwrite: act(o)).pack(side="left", padx=6)
             ctk.CTkButton(row, text="Sil", width=50, fg_color=theme.DANGER, hover_color=theme.DANGER_HOVER,
                           command=lambda d=delete: act(d)).pack(side="left")
@@ -1868,21 +1906,21 @@ class SettingsWindow(ctk.CTkToplevel):
             snap["timing"]["lesson_minutes"] = 30
             cfg["profiles"]["Kısaltılmış Ders (30 dk)"] = snap
         ctk.CTkButton(b, text="Kaydet", width=90, command=save_new).grid(row=0, column=1, padx=8, sticky="w")
-        ctk.CTkButton(b, text="Hazır örnek ekle: Kısaltılmış Ders (30 dk)", fg_color="transparent", border_width=1,
+        ctk.CTkButton(b, text="Hazır örnek ekle: Kısaltılmış Ders (30 dk)", fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                       text_color=theme.TEXT, command=lambda: act(add_short)).grid(row=0, column=2, sticky="w")
 
         b = self._card(f, "Tarihlere Atanmış Programlar",
                        "Seçilen tarihte normal ayarlar yerine o program kullanılır. Tarih: GG.AA.YYYY")
         names = sorted(cfg["profiles"])
         rows = []
-        holder = ctk.CTkFrame(b, fg_color="transparent")
+        holder = ctk.CTkFrame(b, fg_color="transparent", height=1)
         holder.grid(row=0, column=0, columnspan=4, sticky="w")
 
         def add_row(date="", profile=None):
             if not names:
                 messagebox.showinfo("Program yok", "Önce bir zil programı kaydedin.", parent=self)
                 return
-            r = ctk.CTkFrame(holder, fg_color="transparent")
+            r = ctk.CTkFrame(holder, fg_color="transparent", height=1)
             r.pack(fill="x", pady=2)
             d = ctk.CTkEntry(r, width=120, placeholder_text="GG.AA.YYYY")
             if date:
@@ -1939,7 +1977,7 @@ class SettingsWindow(ctk.CTkToplevel):
             self._collectors.append(collect)
 
         b = self._card(f, "Yedekleme", "Ayarları bir dosyaya kaydedip başka bir bilgisayara aktarabilirsiniz.")
-        row = ctk.CTkFrame(b, fg_color="transparent")
+        row = ctk.CTkFrame(b, fg_color="transparent", height=1)
         row.grid(row=0, column=0, sticky="w")
         ctk.CTkButton(row, text="Ayarları yedekle…", command=self._export).pack(side="left")
         ctk.CTkButton(row, text="Yedekten geri yükle…", command=self._import).pack(side="left", padx=8)
@@ -2020,9 +2058,8 @@ class SettingsWindow(ctk.CTkToplevel):
                                    "bu seslerin şu anki hali kullanılmaya devam edecek.", parent=self)
         self.app.apply_config(cfg, keep_runtime=True)
         if self.app.window is not None:
-            self.app.window.flash("✓  Yedek geri yüklendi")
-        self.app.player.stop_preview()
-        self.destroy()
+            self.app.window.flash("Yedek geri yüklendi")
+        self._finish()
 
     def _export(self):
         if not self._collect():
@@ -2052,8 +2089,11 @@ class SettingsWindow(ctk.CTkToplevel):
         if not messagebox.askyesno("Varsayılan ayarlar", "Tüm ayarlar varsayılan değerlere dönecek. Emin misiniz?",
                                    icon="warning", parent=self):
             return
+        old = self.cfg
         self.cfg = config.default_config()
         self.cfg["level"] = self.level
+        for key in ("school_name", "school_type", "setup_done"):   # okul aynı okul: sihirbaz yeniden açılmasın
+            self.cfg[key] = old.get(key, self.cfg[key])
         self._build_tabs(keep="Sistem")
         messagebox.showinfo("Varsayılan ayarlar", "Varsayılan ayarlar yüklendi. Uygulamak için «Kaydet»e basın.",
                             parent=self)
@@ -2075,18 +2115,31 @@ class SettingsWindow(ctk.CTkToplevel):
                 return
         self.cfg["level"] = self.level
         self.app.apply_config(self.cfg, keep_runtime=True, base=self._base_cfg)
-        self.app.player.stop_preview()
         if self.app.window is not None:
-            self.app.window.flash("✓  Ayarlar kaydedildi")
-        self.destroy()
+            self.app.window.flash("Ayarlar kaydedildi")
+        self._finish()
+        return True
 
     def _cancel(self):
         if self._snapshot() != self._baseline and not messagebox.askyesno(
                 "Kaydedilmemiş değişiklikler", "Yaptığınız değişiklikler henüz kaydedilmedi.\n\n"
-                                              "Kaydetmeden kapatılsın mı?", icon="warning", parent=self):
+                                              "Kaydetmeden çıkılsın mı?", icon="warning", parent=self,
+                yes="Kaydetmeden çık", no="Ayarlarda kal"):
             return
-        self.app.player.stop_preview()
-        self.destroy()
+        self._finish()
+
+    def leave(self) -> bool:
+        """Menüden başka sayfaya geçilirken: değişiklik varsa kaydedilsin mi diye sorulur. False: sayfada kal."""
+        if self._snapshot() != self._baseline:
+            answer = messagebox.askyesnocancel(
+                "Değişiklikler kaydedilsin mi?", "Ayarlarda yaptığınız değişiklikler henüz kaydedilmedi.",
+                parent=self, yes="Kaydet", no="Kaydetme")
+            if answer is None:
+                return False
+            if answer:
+                return bool(self._save())
+        self._finish()
+        return True
 
 
 def _sec(v) -> str:

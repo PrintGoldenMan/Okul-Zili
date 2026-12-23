@@ -10,7 +10,7 @@ import time
 
 import customtkinter as ctk
 
-from . import APP_NAME, __version__, autostart, ceremony, clock, config, meb_takvim, paths, rotation, sounds, system, updater
+from . import APP_NAME, __version__, autostart, ceremony, clock, config, history, meb_takvim, paths, rotation, schedule, sounds, system, updater
 from .audio import Player
 from .config import BELL_NAMES, ring_seconds
 from .scheduler import BellScheduler
@@ -45,6 +45,8 @@ class App:
             # Kurulum programı da otomatik başlatmayı açıp kapatabilir; kayıt defteri esas alınır.
             self.cfg["autostart"] = autostart.is_enabled()
         # Saat kaynağı ilk iş ayarlanır: aşağıdaki tarih hesapları (değişen ses) da onu kullansın.
+        if not self.cfg.get("level"):
+            self.cfg["level"] = "basit"    # sorulmaz; Ayarlar'ın üstünden değiştirilebilir
         self.clock = system.ClockMonitor(network_time=lambda: self.cfg.get("use_network_time", False),
                                          first_delay=3 if self.cfg.get("use_network_time") else 20)
         clock.configure(self.cfg.get("use_network_time", False), on_jump=self.clock.check_now)
@@ -54,7 +56,11 @@ class App:
         self.now_playing = ""
         self.player = Player(lambda: self.cfg, on_state=self._on_player_state)
         self.player.on_ceremony_end = self._on_ceremony_end
-        self.scheduler = BellScheduler(lambda: self.cfg, self.player)
+        self.history = history.History()
+        self.player.on_event_end = self._on_event_end
+        self._manual_records = {}      # elle çalınan zil (id(event)) -> geçmiş kaydı
+        self._ceremony_record = None
+        self.scheduler = BellScheduler(lambda: self.cfg, self.player, history=self.history)
         self.window = None
         self.tray = None
         self.volume = system.VolumeMonitor()
@@ -112,21 +118,34 @@ class App:
     def _on_player_state(self, playing, text):
         self.now_playing = text if playing else ""
 
+    def _on_event_end(self, event, outcome):
+        """Zil sorunsuz çalmadıysa (susturuldu, ses dosyası yok) geçmişteki kaydı düzeltir."""
+        rec = self._manual_records.pop(id(event), None)
+        if rec:
+            self.history.update(rec, outcome)
+        else:
+            self.history.update_event(clock.today(), event.key, outcome)
+
     def start_ceremony(self, key):
         """Ana ekrandaki tören düğmesi: sesin hazır olduğu ve kullanıcının onayladığı varsayılır."""
         cer = self.cfg["ceremony"]
         sound_id = ceremony.sound_of(self.cfg, key)
         log.info("Tören başlatıldı (elle): %s", ceremony.name(key))
+        now = clock.now()
+        self._ceremony_record = self.history.add(now.date(), now.strftime("%H:%M"), ceremony.name(key), "toren",
+                                                 "ceremony")
         self.player.ceremony(key, sound_id, ceremony.name(key), volume=int(cer.get("volume", 100)))
 
     def _on_ceremony_end(self, title, ok, stopped):
         """Oynatıcının iş parçacığından çağrılır; arayüz işi ana iş parçacığına aktarılır."""
+        if self._ceremony_record and (stopped or not ok):
+            self.history.update(self._ceremony_record, "stopped" if stopped else "failed")
         window = self.window
         if window is None:
             return
         if not ok and not stopped:
             def show():
-                from tkinter import messagebox
+                from .ui import dialogs as messagebox
                 messagebox.showerror("Tören sesi çalınamadı",
                                      f"«{title}» çalınamadı. Ses dosyası silinmiş ya da bozulmuş olabilir; hoparlörü "
                                      "de kontrol edin.\n\nAyarlar → Zil Sesleri → Tören Sesleri bölümünden sesi "
@@ -168,7 +187,7 @@ class App:
         except OSError as exc:
             log.error("Ayarlar kaydedilemedi: %s", exc)
             if self.window is not None:
-                from tkinter import messagebox
+                from .ui import dialogs as messagebox
                 messagebox.showerror("Ayarlar kaydedilemedi",
                                      f"Ayarlar diske yazılamadı. Program şimdilik bu ayarlarla çalışacak, "
                                      f"ancak yeniden açılınca eski ayarlar yüklenir.\n\n{exc}", parent=self.window)
@@ -211,16 +230,33 @@ class App:
         self.player.stop()
         system.set_keep_awake(False)
         flags = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
-        subprocess.Popen(launch_args("--oz-restart"), close_fds=True, **flags)
+        subprocess.Popen(launch_args("--oz-restart"), close_fds=True, env=updater.relaunch_env(), **flags)
         _release_instance()
         os._exit(0)
 
     def ring_now(self, kind):
         b = self.cfg["bells"][kind]
-        log.info("Elle çalındı: %s", BELL_NAMES[kind])
-        self.player.ring(BellEvent(minute=0, kind=kind, label=BELL_NAMES[kind], sound=rotation.effective_sound(b),
-                                   duration=ring_seconds(b.get("duration")), volume=int(b.get("volume", 100))),
-                         announce=False)
+        name = schedule.assembly_name(self.cfg) if kind == "toplanma" else BELL_NAMES[kind]
+        event = BellEvent(minute=0, kind=kind, label=name, sound=rotation.effective_sound(b),
+                          duration=ring_seconds(b.get("duration")), volume=int(b.get("volume", 100)))
+        self._play_manual(event, clock.now())
+
+    def ring_extra(self, extra):
+        """Zil Çal sayfasından bir ek zili hemen çalar (anons metni varsa okunur)."""
+        now = clock.now()
+        event = BellEvent(minute=0, kind="ek", label=extra.get("label") or "Ek Zil", sound=extra.get("sound") or "",
+                          duration=None if extra.get("full") else ring_seconds(extra.get("duration")),
+                          volume=int(extra.get("volume", 100)), text=schedule._fill(extra.get("text") or "", 0, now.hour * 60 + now.minute),
+                          tts=bool(extra.get("text")) and self.cfg["tts"].get("enabled", False))
+        self._play_manual(event, now)
+
+    def _play_manual(self, event, now):
+        log.info("Elle çalındı: %s", event.label)
+        # Yalnızca son elle zil izlenir: olay nesnesi de saklanır ki kimliği (id) yeniden kullanılmasın.
+        self._manual_event = event
+        self._manual_records = {id(event): self.history.add(now.date(), now.strftime("%H:%M"), event.label,
+                                                            event.kind, "manual")}
+        self.player.ring(event)
 
     def run(self):
         ctk.set_default_color_theme("blue")
@@ -235,8 +271,6 @@ class App:
         self.scheduler.start()
         if not self.cfg.get("setup_done", True):
             self.window.after(300, self.window.open_setup_wizard)
-        elif not self.cfg.get("level"):
-            self.window.after(300, self.window.open_level_dialog)
         elif self.cfg.get("start_in_tray", True) and \
                 (autostart.BACKGROUND_FLAG in sys.argv or "--oz-watchdog" in sys.argv):
             # Bilgisayar açılınca ya da bekçi yeniden açınca pencere açılmadan tepside başlanır.
@@ -344,7 +378,8 @@ def self_test(out_path):
             result["opus_playable"] = True
         # Yalnızca gerektiğinde açılan pencereler de pakette olmalı (tören, hakkında).
         for mod in ("okul_zili.ui.ceremony_ui", "okul_zili.ui.credits", "okul_zili.ui.short_day",
-                    "okul_zili.ui.setup_wizard"):
+                    "okul_zili.ui.setup_wizard", "okul_zili.ui.main_window", "okul_zili.ui.settings_window",
+                    "okul_zili.ui.library_window", "okul_zili.ui.display", "okul_zili.ui.level_dialog"):
             importlib.import_module(mod)
         result["ui_modules"] = True
         if sys.platform.startswith("linux") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
@@ -411,7 +446,8 @@ def main():
             # systemd zamanlayıcısı bu süreci bekler: program ayrı bir süreç olarak açılır, bekçi çıkar.
             import subprocess
             _release_instance()
-            subprocess.Popen(launch_args(autostart.BACKGROUND_FLAG), start_new_session=True, close_fds=True)
+            subprocess.Popen(launch_args(autostart.BACKGROUND_FLAG), start_new_session=True, close_fds=True,
+                             env=updater.relaunch_env())
             return
     elif not _acquire_instance(wait_seconds=20 if "--oz-restart" in sys.argv else 0):
         log.info("Program zaten açık; ikinci kopya kapatıldı")

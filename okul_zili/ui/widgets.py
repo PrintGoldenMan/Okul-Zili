@@ -10,13 +10,13 @@ class Card(ctk.CTkFrame):
 
     def __init__(self, master, title=None, subtitle=None, **kw):
         kw.setdefault("fg_color", theme.CARD_BG)
-        kw.setdefault("corner_radius", 14)
+        kw.setdefault("corner_radius", 16)
         super().__init__(master, **kw)
         self.grid_columnconfigure(0, weight=1)
         row = 0
         self.title_label = None
         if title:
-            self.title_label = ctk.CTkLabel(self, text=title, font=theme.font(16, "bold"), anchor="w")
+            self.title_label = ctk.CTkLabel(self, text=title, font=theme.font(17, "bold"), anchor="w")
             self.title_label.grid(row=row, column=0, sticky="ew", padx=16, pady=(12, 0))
             row += 1
         if subtitle:
@@ -24,10 +24,18 @@ class Card(ctk.CTkFrame):
                          anchor="w", justify="left", wraplength=640).grid(
                 row=row, column=0, sticky="ew", padx=16, pady=(2, 0))
             row += 1
-        self.body = ctk.CTkFrame(self, fg_color="transparent")
+        self.body = ctk.CTkFrame(self, fg_color="transparent", height=1)
         self.body.grid(row=row, column=0, sticky="nsew", padx=16, pady=(8, 14))
         self.body.grid_columnconfigure(9, weight=1)  # boş sütun: fazla genişliği alır
         self.grid_rowconfigure(row, weight=1)
+
+
+def roomy(seg, extra=28):
+    """Bölmeli düğmenin parçalarına yanlardan boşluk bırakır (varsayılanı yazıya yapışıktır)."""
+    for btn in seg._buttons_dict.values():
+        font = btn.cget("font")
+        btn.configure(width=font.measure(btn.cget("text")) + extra)
+    return seg
 
 
 def time_entry(master, value="", width=72):
@@ -54,9 +62,9 @@ class Spin(ctk.CTkFrame):
         self.minimum, self.maximum, self.suffix = minimum, maximum, suffix
         self.step, self.decimals = step, decimals
         self.var = ctk.StringVar(value=self._fmt(value))
-        ctk.CTkButton(self, text="−", width=32, command=lambda: self._step(-1)).pack(side="left")
-        ctk.CTkEntry(self, textvariable=self.var, width=56, justify="center").pack(side="left", padx=4)
-        ctk.CTkButton(self, text="+", width=32, command=lambda: self._step(1)).pack(side="left")
+        ctk.CTkButton(self, text="−", width=40, height=34, font=theme.font(18, "bold"), command=lambda: self._step(-1)).pack(side="left")
+        ctk.CTkEntry(self, textvariable=self.var, width=60, height=34, justify="center").pack(side="left", padx=4)
+        ctk.CTkButton(self, text="+", width=40, height=34, font=theme.font(18, "bold"), command=lambda: self._step(1)).pack(side="left")
         if suffix:
             ctk.CTkLabel(self, text=suffix).pack(side="left", padx=(6, 0))
 
@@ -203,6 +211,14 @@ class SafeConfirm(ctk.CTkToplevel):
     def _cancel(self):
         self.result = False
         self.destroy()
+
+
+def bind_keys(win, cancel=None, accept=None):
+    """Esc pencereyi kapatır, Enter asıl düğmenin işini yapar."""
+    if cancel:
+        win.bind("<Escape>", lambda e: cancel())
+    if accept:
+        win.bind("<Return>", lambda e: accept())
 
 
 def center_over(win):

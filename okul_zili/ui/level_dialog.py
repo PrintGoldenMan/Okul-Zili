@@ -25,10 +25,9 @@ class LevelDialog(ctk.CTkToplevel):
         self.transient(master)
         self.protocol("WM_DELETE_WINDOW", lambda: self._choose(current or "basit"))
 
-        ctk.CTkLabel(self, text="Programı nasıl kullanmak istersiniz?",
+        ctk.CTkLabel(self, text="Ayarlarda ne kadar seçenek görünsün?",
                      font=theme.font(22, "bold")).pack(padx=30, pady=(26, 4))
-        ctk.CTkLabel(self, text="Düzey, ayarlar ekranında ne kadar seçenek görüneceğini belirler. "
-                                "Zillerin çalışması her düzeyde aynıdır.",
+        ctk.CTkLabel(self, text="Zillerin çalışması hepsinde aynıdır; yaptığınız ayarlar kaybolmaz.",
                      text_color=theme.MUTED, font=theme.font(14), wraplength=900).pack(padx=30, pady=(0, 14))
 
         # Ekran darsa (ör. 1366x768 ve %125 ölçek) kartlar iki satıra dizilir.
@@ -56,9 +55,9 @@ class LevelDialog(ctk.CTkToplevel):
             self._card(grid, level, level == current).grid(row=i // per_row, column=i % per_row,
                                                           padx=6, pady=6, sticky="ns")
 
-        ctk.CTkLabel(self, text="Emin değilseniz «Basit» ile başlayın. Düzeyi Ayarlar penceresinin üstünden "
-                                "istediğiniz zaman değiştirebilirsiniz.",
+        ctk.CTkLabel(self, text="Emin değilseniz «Basit» yeterlidir.",
                      text_color=theme.MUTED).pack(pady=(4, 22))
+        self.bind("<Escape>", lambda e: self._choose(current or "basit"))
         self.after(50, self._focus)
 
     def _focus(self):

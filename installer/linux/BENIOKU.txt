@@ -33,7 +33,7 @@ Kurmadan denemek için:  ./okulzili
 UÇBİRİMDEN YÖNETİM: okulzili-yonet
 ----------------------------------
 Paketi hiç indirmeden, tek komutla kurmak (ve otomatik güncellemeyi açmak) için uçbirimde:
-  curl -fsSL https://raw.githubusercontent.com/PrintGoldenMan/paksoy-okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/PrintGoldenMan/okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash
 
 Kurulumla birlikte «okulzili-yonet» komutu da kurulur (~/.local/bin). Bundan sonra paketi yeniden
 indirmeniz gerekmez: kurulu sürümü ve GitHub'daki en yeni sürümü karşılaştırır, indirir, doğrular

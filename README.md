@@ -169,10 +169,10 @@ Kurulum gerektirmeyen **`OkulZili-Tasinabilir-….exe`** de aynı sayfadadır.
 Bir uçbirim (terminal) açıp şunu yapıştırın (yönetici izni gerekmez):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/PrintGoldenMan/paksoy-okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrintGoldenMan/okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash
 ```
 
-`curl` yoksa: `wget -qO- https://raw.githubusercontent.com/PrintGoldenMan/paksoy-okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash`
+`curl` yoksa: `wget -qO- https://raw.githubusercontent.com/PrintGoldenMan/okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash`
 
 Betik en yeni Linux sürümünü bulur, indirir, SHA256 ile doğrular ve kurar (kuruluysa günceller; ayarlar ve sesler
 korunur). Ardından **«Yeni sürümler kendiliğinden kurulsun mu?»** diye sorar: evet derseniz bilgisayar açıldıktan

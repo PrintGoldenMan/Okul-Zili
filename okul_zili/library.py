@@ -68,7 +68,9 @@ class Library:
     def _read(path: Path) -> list:
         with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
-        return [i for i in data.get("items", []) if isinstance(i, dict) and i.get("id") and i.get("file")]
+        # Dosya adı yalın olmalı: elle değiştirilmiş bir yedek, kütüphane klasörünün dışını göstermesin.
+        return [i for i in data.get("items", []) if isinstance(i, dict) and i.get("id") and i.get("file")
+                and Path(str(i["file"])).name == i["file"] and "\\" not in i["file"]]
 
     def _load(self) -> list:
         if not self._index.exists() and not self._index.with_suffix(".bak").exists():
@@ -90,7 +92,11 @@ class Library:
                     self._index.replace(self._index.with_suffix(".bozuk.json"))
                 except OSError:
                     pass
-                items = self._rebuild_from_files()
+                items = self._items = self._rebuild_from_files()
+                try:
+                    self._save()   # yalnızca bellekte kalırsa sonraki açılışta sesler «artık dosya» diye silinirdi
+                except OSError as exc:
+                    log.error("Kütüphane listesi kaydedilemedi: %s", exc)
         self._items = items
         self._sweep_orphans()
         return items
@@ -137,6 +143,13 @@ class Library:
             except OSError:
                 pass
         tmp.replace(self._index)
+
+    def reload_with(self, copy_files):
+        """Tam yedekten geri yükleme: dosyalar kilit altındayken kopyalanır ve liste yeniden okunur. Aynı nesne
+        kullanılmaya devam eder; o sırada süren bir indirme eski listeyi geri yazamaz."""
+        with self._lock:
+            copy_files()
+            self._items = self._load()
 
     # -- okuma ---------------------------------------------------------------
 

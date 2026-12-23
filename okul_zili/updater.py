@@ -27,6 +27,12 @@ from . import GITHUB_REPO, __version__, paths
 
 log = logging.getLogger(__name__)
 
+def relaunch_env() -> dict:
+    """Tek dosyalık (PyInstaller) program kendini yeniden açarken kullanılacak ortam: yeni kopya kendi dosyalarını
+    açsın. Yoksa eski kopyanın kapanırken silinen geçici klasörünü kullanır ve sonradan bozulur."""
+    return dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+
+
 REPO = GITHUB_REPO
 RELEASES_API = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 NO_WINDOW = 0x08000000
@@ -59,11 +65,17 @@ def _release_info(data):
     installer = next((u for n, u in assets.items() if n.startswith("OkulZili-Kurulum") and n.endswith(".exe")), None)
     portable = next((u for n, u in assets.items() if n.startswith("OkulZili-Tasinabilir") and n.endswith(".exe")),
                     None)
+    digests = {}      # indirme adresi -> beklenen SHA256 (GitHub her dosya için verir)
+    for a in data.get("assets") or []:
+        found = re.fullmatch(r"sha256:([0-9a-fA-F]{64})", a.get("digest") or "")
+        if found:
+            digests[a.get("browser_download_url")] = found.group(1).lower()
     arch = "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
     linux = next((u for n, u in assets.items() if n.startswith(f"OkulZili-Linux-{arch}") and n.endswith(".tar.gz")),
                  None)
     return {"version": (data.get("tag_name") or "").lstrip("vV"), "page": data.get("html_url"),
-            "notes": data.get("body") or "", "installer": installer, "portable": portable, "linux": linux}
+            "notes": data.get("body") or "", "installer": installer, "portable": portable, "linux": linux,
+            "digests": digests}
 
 
 def pick_release(releases, kind, current=__version__):
@@ -124,7 +136,9 @@ class UpdateChecker:
             self._wake.wait(self._interval)
 
 
-def _download(url, target: Path, progress=None):
+def _download(url, target: Path, progress=None, sha256=None):
+    """sha256 verilirse indirilen dosyanın özeti denetlenir; tutmuyorsa OSError (dosya kurulmaz)."""
+    digest = hashlib.sha256()
     req = urllib.request.Request(url, headers={"User-Agent": "OkulZili"})
     with urllib.request.urlopen(req, timeout=60) as resp, open(target, "wb") as f:
         total = int(resp.headers.get("Content-Length") or 0)
@@ -134,6 +148,7 @@ def _download(url, target: Path, progress=None):
             if not chunk:
                 break
             f.write(chunk)
+            digest.update(chunk)
             done += len(chunk)
             if progress and total:
                 progress(done / total)
@@ -142,6 +157,12 @@ def _download(url, target: Path, progress=None):
         raise OSError(f"İndirme yarıda kesildi ({done} / {total} bayt). Lütfen tekrar deneyin.")
     if target.stat().st_size < 1_000_000:
         raise OSError("İndirilen dosya eksik görünüyor")
+    if sha256 and digest.hexdigest() != sha256:
+        raise OSError("İndirilen dosya bozuk (SHA256 tutmuyor). Lütfen tekrar deneyin.")
+
+
+def _digest(info, url):
+    return (info.get("digests") or {}).get(url)
 
 
 def mark_updating():
@@ -180,15 +201,17 @@ def _launch_script(tmp: Path, commands):
     comspec = os.environ.get("ComSpec") or "cmd.exe"
     # Komut satırı olduğu gibi verilir (liste verilirse tırnaklar \" biçiminde bozulur); /s ile dıştaki
     # tırnaklar kaldırılır, dosya yolu tırnak içinde kalır.
-    subprocess.Popen(f'"{comspec}" /d /s /c ""{bat}""', creationflags=NO_WINDOW, close_fds=True)
+    subprocess.Popen(f'"{comspec}" /d /s /c ""{bat}""', creationflags=NO_WINDOW, close_fds=True,
+                     env=relaunch_env())
 
 
-def prepare_and_launch(info, progress=None):
+def prepare_and_launch(info, progress=None, wait_ready=None):
     """Güncellemeyi indirir ve program kapandıktan sonra çalışacak şekilde başlatır.
+    wait_ready: indirme bitince, kurmadan hemen önce çağrılır (zil ya da tören çalarken bekler).
     True dönerse çağıran program hemen kapanmalıdır."""
     kind = install_kind()
     if kind == "linux":
-        return _prepare_linux(info, progress)
+        return _prepare_linux(info, progress, wait_ready)
     # Bu kurulum türünün dosyası sürümde yoksa sürüm sayfası açılır: kurulu programın yerine
     # taşınabilir .exe yazılmasın (Program Files'a indirip kurulu programı silerdi).
     if not IS_WINDOWS or kind not in ("installer", "portable") or not info.get(kind):
@@ -197,7 +220,7 @@ def prepare_and_launch(info, progress=None):
     tmp = Path(tempfile.mkdtemp(prefix="okulzili_guncelleme_"))
     if kind == "installer":
         setup = tmp / f"OkulZili-Kurulum-{info['version']}.exe"
-        _download(info["installer"], setup, progress)
+        _download(info["installer"], setup, progress, _digest(info, info["installer"]))
         exe_dir = str(Path(sys.executable).parent).lower()
         scope = "/ALLUSERS" if "program files" in exe_dir else "/CURRENTUSER"
         args = f"/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1 {scope}"
@@ -206,10 +229,12 @@ def prepare_and_launch(info, progress=None):
         current = Path(sys.executable)
         new = current.with_name(f"OkulZili-Tasinabilir-{info['version']}.exe")
         part = new.with_suffix(".exe.part")
-        _download(info["portable"], part, progress)
+        _download(info["portable"], part, progress, _digest(info, info["portable"]))
         part.replace(new)
         commands = ([f'del /f /q "{_bat_path(current)}"'] if new.resolve() != current.resolve() else []) \
             + [f'start "" "{_bat_path(new)}" --oz-restart']
+    if wait_ready:
+        wait_ready()
     mark_updating()
     log.info("Güncelleme başlatılıyor: %s", info["version"])
     _launch_script(tmp, commands)
@@ -225,7 +250,7 @@ def _expected_sha256(sums: bytes, name: str):
     return None
 
 
-def _prepare_linux(info, progress=None):
+def _prepare_linux(info, progress=None, wait_ready=None):
     """Linux: paketteki «okulzili» dosyası çalışan programın yerine yazılır (Linux, çalışan dosyanın yerine
     yenisinin konmasına izin verir) ve program yeni sürümle yeniden açılır."""
     import tarfile
@@ -238,7 +263,7 @@ def _prepare_linux(info, progress=None):
     new = current.with_name(current.name + ".yeni")
     try:
         archive = tmp / "paket.tar.gz"
-        _download(info["linux"], archive, progress)
+        _download(info["linux"], archive, progress, _digest(info, info["linux"]))
         with tarfile.open(archive, "r:gz") as tar:
             files = [m for m in tar.getmembers() if m.isfile()]
             member = next((m for m in files if Path(m.name).name == "okulzili"), None)
@@ -258,6 +283,8 @@ def _prepare_linux(info, progress=None):
                      if (current.parent / ".okulzili.surum").exists() else [])
         if new.stat().st_size < 1_000_000:
             raise OSError("İndirilen program dosyası eksik görünüyor")
+        if expected is None and not _digest(info, info["linux"]):
+            raise OSError("Güncelleme paketi doğrulanamadı (SHA256 bilgisi yok).")
         if expected is not None and digest.hexdigest() != expected:
             raise OSError("Güncelleme paketindeki program dosyası bozuk (SHA256 tutmuyor). Lütfen tekrar deneyin.")
         new.chmod(0o755)
@@ -269,10 +296,13 @@ def _prepare_linux(info, progress=None):
     finally:
         # İndirilen paket (onlarca MB) geçici klasörde kalmasın.
         shutil.rmtree(tmp, ignore_errors=True)
+    if wait_ready:
+        wait_ready()
     mark_updating()
     log.info("Güncelleme kuruldu, program yeniden açılıyor: %s", info["version"])
     # Yeni süreç, bu program kapanıp tek kopya kilidini bırakana kadar bekler (--oz-restart).
-    subprocess.Popen([str(current), "--oz-restart"], start_new_session=True, close_fds=True)
+    subprocess.Popen([str(current), "--oz-restart"], start_new_session=True, close_fds=True,
+                     env=relaunch_env())
     return True
 
 

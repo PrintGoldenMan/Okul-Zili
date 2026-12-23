@@ -5,15 +5,16 @@ import customtkinter as ctk
 
 from .. import clock, schedule
 from ..schedule import fmt_hm
-from . import theme
-from .widgets import Spin, center_over
+from ..turkish import at_time
+from . import dialogs, theme
+from .widgets import Spin, bind_keys, center_over
 
 
 class ShortDayDialog(ctk.CTkToplevel):
     def __init__(self, master, app):
         super().__init__(master)
         self.app = app
-        self.title("Bugün kısaltılmış ders")
+        self.title("Kısa dersler")
         self.resizable(False, False)
         self.configure(fg_color=theme.CARD_BG)
         self.transient(master)
@@ -29,7 +30,7 @@ class ShortDayDialog(ctk.CTkToplevel):
         current = cfg.get("short_day") or {}
         active = current.get("date") == today.isoformat()
 
-        ctk.CTkLabel(self, text="⏱  Bugün kısaltılmış ders", font=theme.font(19, "bold")).pack(
+        ctk.CTkLabel(self, text="Bugün dersler kısa", font=theme.font(22, "bold")).pack(
             anchor="w", padx=22, pady=(18, 2))
         ctk.CTkLabel(self, text="Yalnızca bugün geçerlidir; yarın ders saatleri kendiliğinden normale döner. İlk ders "
                                 "aynı saatte başlar, ders sayısı değişmez.", wraplength=460, justify="left",
@@ -60,12 +61,13 @@ class ShortDayDialog(ctk.CTkToplevel):
         btns.pack(fill="x", padx=22, pady=(10, 18))
         ctk.CTkButton(btns, text="Bugün uygula", width=140, fg_color=theme.SUCCESS, hover_color=theme.SUCCESS_HOVER,
                       font=theme.font(14, "bold"), command=self._apply).pack(side="right")
-        ctk.CTkButton(btns, text="Vazgeç", width=100, fg_color="transparent", border_width=1, text_color=theme.TEXT,
+        ctk.CTkButton(btns, text="Vazgeç", width=100, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1, text_color=theme.TEXT,
                       command=self.destroy).pack(side="right", padx=8)
         if active:
-            ctk.CTkButton(btns, text="Normale dön", width=120, fg_color="transparent", border_width=1,
+            ctk.CTkButton(btns, text="Normale dön", width=120, fg_color="transparent", hover_color=theme.ROW_ALT, border_width=1,
                           border_color=theme.DANGER, text_color=theme.DANGER, command=self._clear).pack(side="left")
         self._update_preview()
+        bind_keys(self, self.destroy, self._apply)
         self.after(50, lambda: (center_over(self), self.lift(), self.grab_set()))
 
     def _wrap(self, fn):
@@ -85,14 +87,14 @@ class ShortDayDialog(ctk.CTkToplevel):
         except ValueError:
             self.preview.configure(text="Süreleri kontrol edin.", text_color=theme.DANGER)
             return
-        cfg = schedule.shortened_config(self.base, self.weekday, short)
+        cfg = schedule.shortened_config(schedule.config_for_date(self.base, clock.today()), self.weekday, short)
         lines = []
         for _, name, lessons, _ in schedule.shifts_for_weekday(cfg, self.weekday):
             if not lessons:
                 continue
             head = f"{name}: " if name else ""
             times = ", ".join(f"{fmt_hm(a)}" for a, _ in lessons[:4]) + (" …" if len(lessons) > 4 else "")
-            lines.append(f"{head}Dersler {times} · son ders {fmt_hm(lessons[-1][1])}'da biter")
+            lines.append(f"{head}Dersler {times} · son ders {at_time(fmt_hm(lessons[-1][1]))} biter")
         self.preview.configure(text="\n".join(lines) or "Bugün ders yok.", text_color=theme.TEXT)
 
     def _apply(self):
@@ -100,13 +102,19 @@ class ShortDayDialog(ctk.CTkToplevel):
             short = self._values()
         except ValueError:
             return
-        self.app.update_config(short_day=short)
+        offset = int(self.app.cfg["timing"].get("student_offset", 2))
+        if offset and short["break_minutes"] <= offset and not dialogs.askyesno(
+                "Teneffüs çok kısa", f"Öğrenci zili dersten {offset} dakika önce çalıyor; {short['break_minutes']} "
+                "dakikalık teneffüste çalamaz.\n\nÖğrenci zilleri olmadan devam edilsin mi?", icon="warning",
+                parent=self, yes="Devam et", no="Süreyi değiştir"):
+            return
+        self.app.update_config(short_day=short, skip_date=None, auto_ring=True)
         if self.app.window is not None:
-            self.app.window.flash(f"✓  Bugün kısaltılmış ders ({short['lesson_minutes']} dk)")
+            self.app.window.flash(f"Bugün dersler {short['lesson_minutes']} dakika")
         self.destroy()
 
     def _clear(self):
         self.app.update_config(short_day=dict(self.app.cfg.get("short_day") or {}, date=None))
         if self.app.window is not None:
-            self.app.window.flash("✓  Ders saatleri normale döndü")
+            self.app.window.flash("Ders saatleri normale döndü")
         self.destroy()

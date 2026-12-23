@@ -85,7 +85,7 @@ class LinuxUpdateTests(unittest.TestCase):
             made.append(real_mkdtemp(dir=tmp, **kw))
             return made[-1]
         with mock.patch.object(updater.sys, "executable", exe), \
-                mock.patch.object(updater, "_download", lambda url, target, progress=None: shutil.copy(package, target)), \
+                mock.patch.object(updater, "_download", lambda url, target, progress=None, sha256=None: shutil.copy(package, target)), \
                 mock.patch.object(updater.tempfile, "mkdtemp", mkdtemp), \
                 mock.patch.object(updater, "mark_updating"), mock.patch.object(updater.subprocess, "Popen") as popen:
             try:

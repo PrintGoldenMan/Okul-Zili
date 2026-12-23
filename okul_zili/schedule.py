@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from . import rotation
 from .config import BELL_NAMES, DEFAULT_ASSEMBLY_MINUTES, ring_seconds
-from .turkish import capitalize_first, ordinal_word
+from .turkish import at_time, capitalize_first, ordinal_word
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ class BellEvent:
     @property
     def key(self) -> str:
         if self.kind == "ek":
-            return f"{self.minute}-ek-{self.index}-{self.label}"
+            return f"{self.minute}-ek-{self.dup}-{self.label}"   # listedeki sıra değişse de aynı kalır
         return f"{self.minute}-{self.kind}-{self.shift}-{self.lesson}-{self.label}"
 
 
@@ -410,6 +410,13 @@ def current_status(cfg: dict, now: dt.datetime):
     for _, name, rows, _ in shifts_for_weekday(cfg, date.weekday()):
         lessons += [(a, b, name, i) for i, (a, b) in enumerate(rows, start=1)]
     lessons.sort()
+    m = now.hour * 60 + now.minute + now.second / 60
+    half = half_day(cfg, date)
+    if half:
+        # Öğleden sonrası tatil: o saatten sonra başlayacak dersler yapılmaz, ziller çalmaz.
+        if m >= half[1]:
+            return ("Bugünlük dersler bitti", f"{half[0]} – bugün başka zil çalmayacak", None)
+        lessons = [x for x in lessons if x[0] < half[1]]
     if not lessons:
         return ("Bugün ders yok", "Ders saati tanımlı değil", None)
 
@@ -419,18 +426,17 @@ def current_status(cfg: dict, now: dt.datetime):
     def left_text(minutes):
         return f"{int(minutes)} dk {int((minutes % 1) * 60)} sn"
 
-    m = now.hour * 60 + now.minute + now.second / 60
     first = lessons[0]
     if m < first[0]:
         who = f"{first[2]} dersleri" if first[2] else "İlk ders"
-        return ("Dersler başlamadı", f"{who} {fmt_hm(first[0])}'da başlıyor", None)
+        return ("Dersler başlamadı", f"{who} {at_time(fmt_hm(first[0]))} başlıyor", None)
     for k, (start, end, name, i) in enumerate(lessons):
         if start <= m < end:
             return (f"{label(name, i)} devam ediyor", f"Bitişe {left_text(end - m)}", (m - start) / (end - start))
         if k + 1 < len(lessons) and end <= m < lessons[k + 1][0]:
             nxt_start, _, nxt_name, nxt_i = lessons[k + 1]
             if nxt_name != name:   # sabahçılar bitti, öğlenciler başlayacak
-                return (f"{name} dersleri bitti", f"{nxt_name} dersleri {fmt_hm(nxt_start)}'da başlıyor",
+                return (f"{name} dersleri bitti", f"{nxt_name} dersleri {at_time(fmt_hm(nxt_start))} başlıyor",
                         (m - end) / (nxt_start - end))
             kind = "Öğle arası" if nxt_start - end >= 30 else "Teneffüs"
             title = f"{name} · {kind}" if name else kind

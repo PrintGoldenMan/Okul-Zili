@@ -71,6 +71,7 @@ class Player:
         self._ceremony = None          # {"gen", "key", "title", "started", "length"} – tören sürerken
         self._ceremony_lock = threading.Lock()
         self._preempted = []           # tören başlarken kuyrukta bekleyen zamanlanmış ziller (zamanlayıcı alır)
+        self.on_event_end = None       # (BellEvent, "beep" / "failed" / "stopped") – yalnızca zil sorunsuz çalmadıysa
         self.on_ceremony_end = None    # (başlık, çalabildi mi, durduruldu mu) – arka plan iş parçacığından
         threading.Thread(target=self._worker, name="zil-oynatici", daemon=True).start()
 
@@ -86,7 +87,7 @@ class Player:
         with self._ceremony_lock:
             gen = self._gen
             # Kuyrukta henüz çalmamış zamanlanmış ziller kaybolmasın: tören bitince çalsınlar.
-            self._preempted += [item[2] for item in self.stop() if item[0] == gen and item[1] == "scheduled"]
+            self._preempted += [item[2] for item in self._drain() if item[0] == gen and item[1] == "scheduled"]
             length = sounds.length_seconds(sound_id)
             start, end = sounds.part(sound_id)
             if length:
@@ -101,6 +102,7 @@ class Player:
         with self._ceremony_lock:
             if self.ceremony_active:
                 return False
+            self.stop_preview()   # deneme sesi (ör. ayarlarda dinlenen şarkı) gerçek zili geciktirmesin
             self._queue.put((self._gen, "scheduled", event, True))
             return True
 
@@ -123,16 +125,18 @@ class Player:
 
     def ring(self, event, announce=True) -> None:
         """Bir zil olayını (schedule.BellEvent) kuyruğa ekler."""
+        self.stop_preview()
         self._queue.put((self._gen, "event", event, announce))
 
-    def preview_sound(self, sound_id: str, duration=None) -> None:
+    def preview_sound(self, sound_id: str, duration=None, volume=None) -> None:
         """Sesi dinletir; süre verilirse zil gerçekte ne kadar çalacaksa o kadar çalar.
+        volume (0-100): kayıtlı genel ses düzeyi yerine kullanılır (ayarlarda henüz kaydedilmemiş kaydırıcı).
         Gerçek bir zil çalıyorsa onu kesmez, arkasından çalar. Tören sırasında hiç çalmaz."""
         if self.ceremony_active:
             log.info("Tören sürüyor; ses dinletilmedi")
             return
         self.stop_preview()
-        self._queue.put((self._gen, "sound", sound_id, duration))
+        self._queue.put((self._gen, "sound", sound_id, (duration, volume)))
 
     def preview_file(self, path, start=0.0, part_end=None, duration=None, label="Bölüm dinleniyor") -> bool:
         """Bir dosyanın belirli bölümünü dinletir (kaydetmeden önce bölüm seçerken, ses testinde).
@@ -156,6 +160,21 @@ class Player:
     def stop(self) -> list:
         """Çalan sesi durdurur ve bekleyen tüm istekleri iptal eder (ana ekrandaki «Sustur»).
         İptal edilen istekleri döndürür."""
+        gen = self._gen
+        drained = self._drain()
+        for item in drained:
+            if item[0] == gen and item[1] in ("event", "scheduled"):
+                self._report(item[2], "stopped")
+        return drained
+
+    def _report(self, event, outcome):
+        if self.on_event_end is not None:
+            try:
+                self.on_event_end(event, outcome)
+            except Exception:  # noqa: BLE001
+                log.exception("Zil sonucu bildirilemedi")
+
+    def _drain(self) -> list:
         self._gen += 1
         drained = []
         try:
@@ -198,13 +217,15 @@ class Player:
                 if kind in ("event", "scheduled"):
                     self._play_event(cfg, a, b, gen)
                 elif kind == "sound":
+                    b, volume = b
+                    volume = cfg["master_volume"] if volume is None else volume
                     self._set_state(True, sounds.display_name(a))
                     path = sounds.resolve(a)
                     if path is None and not sounds.is_silent(a):
                         self._warning_beep(b or 3.5, gen)
                     else:
                         part_start, part_end = sounds.part(a)
-                        if not self._play_file(path, cfg["master_volume"], gen, duration=b,
+                        if not self._play_file(path, volume, gen, duration=b,
                                                start=part_start, part_end=part_end):
                             self._warning_beep(b or 3.5, gen)
                 elif kind == "file":
@@ -265,13 +286,16 @@ class Player:
         elif path is None:
             # Ses seçilmemiş ya da kütüphaneden silinmiş: zil sessiz kalmasın.
             log.warning("Zil sesi bulunamadı (%s), Windows uyarı sesi çalınıyor", event.sound or "seçilmedi")
+            self._report(event, "beep" if self.available else "failed")
             self._warning_beep(event.duration, gen)
         else:
             part_start, part_end = sounds.part(event.sound)
             if not self._play_file(path, volume, gen, duration=event.duration, start=part_start, part_end=part_end):
                 log.warning("Zil sesi çalınamadı, Windows uyarı sesi çalınıyor: %s", path)
+                self._report(event, "beep" if self.available else "failed")
                 self._warning_beep(event.duration, gen)
         if self._cancelled(gen):
+            self._report(event, "stopped")
             return
         if announce and event.tts and event.text:
             if path:

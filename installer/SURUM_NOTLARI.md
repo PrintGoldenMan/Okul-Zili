@@ -43,7 +43,7 @@ gerekmez; eski sürüm varsa ayarlar korunarak güncellenir). Program uygulama m
 
 ### 1.6.3 (yalnızca Linux)
 - **Tek komutla kurulum:** paketi indirip açmadan, uçbirimde
-  `curl -fsSL https://raw.githubusercontent.com/PrintGoldenMan/paksoy-okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash`
+  `curl -fsSL https://raw.githubusercontent.com/PrintGoldenMan/okul-zili/HEAD/installer/linux/okulzili-yonet.sh | bash`
 - **Otomatik güncelleme:** `okulzili-yonet otomatik-guncelleme ac` (kurulumda da sorulur). Açılıştan 15 dakika
   sonra ve 6 saatte bir yeni sürüme bakılır; zil ya da tören çalarken beklenir, ayarlar ve sesler korunur.
 

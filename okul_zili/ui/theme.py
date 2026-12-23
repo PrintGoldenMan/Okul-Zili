@@ -23,19 +23,36 @@ WARNING_TEXT = ("#3b2600", "#2a1b00")
 DONE_CHIP = ("#e1e5ea", "#353b43")      # çalmış/kapalı zil etiketi
 DONE_CHIP_TEXT = ("#4b5563", "#a3adba")
 
+SIDEBAR_BG = ("#1b3558", "#101c2e")
+SIDEBAR_HOVER = ("#28497a", "#1c3150")
+SIDEBAR_ACTIVE = ("#ffffff", "#2a4a78")
+SIDEBAR_TEXT = "#dbe6f5"
+SIDEBAR_ACTIVE_TEXT = ("#1b3558", "#ffffff")
+BORDER = ("#d3dae4", "#343b45")
+SOFT_BLUE = ("#e3edfa", "#1d2f49")       # seçili seçenek, ilerleme çubuğu zemini
+SOFT_GREEN = ("#e2f4e8", "#1a3325")
+SUCCESS_TEXT = ("#176b3a", "#6fd79a")
+DANGER_TEXT = ("#a93226", "#ff8a80")
+
+# Çerçeveli (ikincil) düğme: bütün ekranlarda aynı görünür, üzerine gelince yazısı okunur kalır.
+OUTLINE = {"fg_color": "transparent", "border_width": 1, "border_color": ("#9aa7b8", "#5b6675"),
+           "text_color": TEXT, "hover_color": ("#e3e9f1", "#2f3640")}
+
 BELL_COLORS = {
-    "ogrenci": ("#2e9d5b", "#2fae66"),
-    "ogretmen": ("#d9822b", "#e0913f"),
-    "cikis": ("#7b4bc4", "#9166d6"),
-    "ek": ("#2b8fb5", "#3aa3cc"),
-    "toplanma": ("#b8860b", "#c9971a"),
+    "ogrenci": ("#21804a", "#25894f"),     # beyaz yazıyla karşıtlık en az 4,5
+    "ogretmen": ("#b35c0c", "#b9620f"),
+    "cikis": ("#7341bd", "#7f52c7"),
+    "ek": ("#20789a", "#24809f"),
+    "toplanma": ("#96690a", "#a87a14"),
+    "toren": CEREMONY,
 }
 BELL_HOVER = {
-    "ogrenci": ("#247d49", "#268f53"),
-    "ogretmen": ("#b86d22", "#c47c32"),
-    "cikis": ("#633ba1", "#7752b8"),
-    "ek": ("#22738f", "#2f86a6"),
-    "toplanma": ("#946c08", "#a67d12"),
+    "ogrenci": ("#19663a", "#1e7241"),
+    "ogretmen": ("#934a08", "#9c510b"),
+    "cikis": ("#5e339e", "#6c43b0"),
+    "ek": ("#185f7b", "#1c6a85"),
+    "toplanma": ("#7a5507", "#8b640f"),
+    "toren": CEREMONY_HOVER,
 }
 
 
@@ -66,6 +83,7 @@ def apply_overrides():
     family = _linux_font()
     if family:
         t["CTkFont"]["family"] = family
+    t["CTkFont"]["size"] = 14           # varsayılan 13; uzaktan ve yaşlı gözlerle de okunsun
     seg = t["CTkSegmentedButton"]
     seg["fg_color"] = ("#5f6b7a", "#3a4048")
     seg["unselected_color"] = ("#5f6b7a", "#3a4048")      # beyaz yazı ile yeterli karşıtlık
@@ -74,11 +92,12 @@ def apply_overrides():
     seg["selected_hover_color"] = ACCENT_HOVER
     seg["text_color"] = ("#ffffff", "#ffffff")
     sw = t["CTkSwitch"]
-    sw["fg_color"] = ("#c3cad3", "#4a515a")
+    sw["fg_color"] = ("#b4bdc9", "#4a515a")
     sw["progress_color"] = ACCENT
-    sw["button_color"] = ("#3d4652", "#e7ebf0")
-    sw["button_hover_color"] = ("#1b2430", "#ffffff")
+    sw["button_color"] = ("#1b3558", "#e7ebf0")
+    sw["button_hover_color"] = ("#10233c", "#ffffff")
     t["CTkButton"]["fg_color"] = ACCENT
+    t["CTkButton"]["text_color"] = ("#ffffff", "#ffffff")
     t["CTkButton"]["hover_color"] = ACCENT_HOVER
     t["CTkCheckBox"]["fg_color"] = ACCENT
     t["CTkCheckBox"]["hover_color"] = ACCENT_HOVER
@@ -88,5 +107,9 @@ def apply_overrides():
     t["CTkSlider"]["progress_color"] = ACCENT
 
 
+MIN_FONT = 13
+
+
 def font(size=14, weight="normal"):
+    size = max(MIN_FONT, size)
     return ctk.CTkFont(size=size, weight=weight)

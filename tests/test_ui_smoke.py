@@ -67,17 +67,95 @@ class UISmokeTests(unittest.TestCase):
                 os.environ[k] = v
         shutil.rmtree(cls._home, ignore_errors=True)
 
+    def _settings_page(self):
+        self.win.open_settings()
+        return self.win._settings
+
     def tearDown(self):
         self.win.update()
         self.assertEqual(self.errors, [], "arayüz geri çağrısında hata")
 
+    def test_every_page_opens(self):
+        import datetime as dt
+        from okul_zili.ui.main_window import MENU
+        self.app.history.add(dt.date.today(), "08:30", "Öğretmen Zili", "ogretmen", "missed", "Deneme")
+        for key, _, _ in MENU:
+            with self.subTest(page=key):
+                self.assertTrue(self.win.show_page(key))
+                self.win.update()
+                self.assertEqual(self.win.page, key)
+                self.win._update(dt.datetime(2026, 10, 26, 10, 5, 3))
+                self.win.update()
+        self.assertTrue(self.win.show_page("home"))
+
+    def test_day_mode_buttons(self):
+        import datetime as dt
+        today = dt.date.today().isoformat()
+        from unittest import mock
+        with mock.patch("okul_zili.ui.dialogs.askyesno", return_value=True):
+            self.win.set_day_mode("off")
+            self.assertEqual(self.app.cfg["skip_date"], today)
+            self.win.set_day_mode("normal")
+        self.assertNotEqual(self.app.cfg["skip_date"], today)
+        self.assertTrue(self.app.cfg["auto_ring"])
+
+    def test_display_opens_and_closes(self):
+        self.win.open_display()
+        self.win.update()
+        d = self.win._display
+        self.assertTrue(d.winfo_exists())
+        d.close()
+        self.win.update()
+        self.assertFalse(d.winfo_exists())
+
+    def test_dialog_answers(self):
+        from okul_zili.ui import dialogs
+
+        def answer(value):
+            def click():
+                d = next(w for w in self.win.winfo_children() if isinstance(w, dialogs._Dialog))
+                d._close(value)
+            self.win.after(150, click)
+        answer(True)
+        self.assertIs(dialogs.askyesno("Soru", "Emin misiniz?", parent=self.win), True)
+        answer(None)
+        self.assertIsNone(dialogs.askyesnocancel("Soru", "Kaydedilsin mi?", parent=self.win))
+        answer(True)
+        self.assertEqual(dialogs.askstring("Ad", "Yeni ad", initial="Zil", parent=self.win), "Zil")
+
+    def test_leaving_settings_asks_about_changes(self):
+        from unittest import mock
+        s = self._settings_page()
+        self.assertTrue(self.win.show_page("home"))          # değişiklik yok: sorulmaz
+        self.assertFalse(s.winfo_exists())
+        s = self._settings_page()
+        s.cfg["school_name"] = "Değişti"
+        entry = self._find(s.tabs.tab("Genel"), __import__("customtkinter").CTkEntry)[0]
+        entry.delete(0, "end")
+        entry.insert(0, "Yeni Okul")
+        with mock.patch("okul_zili.ui.dialogs.askyesnocancel", return_value=None):
+            self.assertFalse(self.win.show_page("home"))
+        self.assertEqual(self.win.page, "settings")
+        with mock.patch("okul_zili.ui.dialogs.askyesnocancel", return_value=True):
+            self.assertTrue(self.win.show_page("home"))
+        self.assertEqual(self.app.cfg["school_name"], "Yeni Okul")
+        self.app.update_config(school_name="Deneme Okulu")
+
+    def test_reset_keeps_school(self):
+        from unittest import mock
+        s = self._settings_page()
+        with mock.patch("okul_zili.ui.dialogs.askyesno", return_value=True), \
+                mock.patch("okul_zili.ui.dialogs.showinfo"):
+            s._reset()
+        self.assertEqual((s.cfg["school_name"], s.cfg["setup_done"]), ("Deneme Okulu", True))
+        s._cancel_without_prompt()
+
     def test_settings_every_tab_every_level(self):
         from okul_zili import config
-        from okul_zili.ui.settings_window import SettingsWindow
         for level in config.LEVELS:
             with self.subTest(level=level):
                 self.app.cfg["level"] = level
-                s = SettingsWindow(self.win, self.app)
+                s = self._settings_page()
                 s.update()
                 for tab in list(s.tabs._name_list):
                     s._ensure_built(tab)
@@ -89,7 +167,6 @@ class UISmokeTests(unittest.TestCase):
 
     def test_settings_save_keeps_background_changes(self):
         import customtkinter as ctk
-        from okul_zili.ui.settings_window import SettingsWindow
 
         def buttons(widget, text):
             found = [widget] if isinstance(widget, ctk.CTkButton) and widget.cget("text") == text else []
@@ -98,7 +175,7 @@ class UISmokeTests(unittest.TestCase):
             return found
         self.app.cfg["level"] = "uzman"
         self.app.cfg["tts"]["offline_voice"] = "HKEY\\Voices\\TTS_MS_TR-TR_TOLGA_11.0"
-        s = SettingsWindow(self.win, self.app)
+        s = self._settings_page()
         try:
             for tab in list(s.tabs._name_list):
                 s._ensure_built(tab)
@@ -152,10 +229,9 @@ class UISmokeTests(unittest.TestCase):
         # Toplanma zili, Zil Sesleri ve Sesli Anons sekmeleri çizildikten sonra açılınca kartı/metni görünür,
         # kapatılınca gizlenir; kaydedince ses ve metin korunur.
         import customtkinter as ctk
-        from okul_zili.ui.settings_window import SettingsWindow
         self.app.cfg["level"] = "uzman"
         self.app.cfg["timing"]["assembly_bell"] = False
-        s = SettingsWindow(self.win, self.app)
+        s = self._settings_page()
         try:
             for tab in ("Zil Sesleri", "Sesli Anons", "Ders Saatleri"):
                 s._ensure_built(tab)
@@ -189,9 +265,8 @@ class UISmokeTests(unittest.TestCase):
     def test_morning_card_follows_first_lesson(self):
         # İlk ders 08:30 → 09:00 yapılıp sabit toplanma saati 08:45 girilince kabul edilmeli; yazılar güncellenmeli.
         import customtkinter as ctk
-        from okul_zili.ui.settings_window import SettingsWindow
         self.app.cfg["level"] = "uzman"
-        s = SettingsWindow(self.win, self.app)
+        s = self._settings_page()
         try:
             s._ensure_built("Ders Saatleri")
             s.update()
@@ -220,12 +295,11 @@ class UISmokeTests(unittest.TestCase):
     def test_morning_card_shows_saved_advanced_values(self):
         # Uzman altındaki düzeyde kayıtlı ad, sabit saat ve «öğrenci zili de çalsın» yazılara yansır.
         import customtkinter as ctk
-        from okul_zili.ui.settings_window import SettingsWindow
         old = dict(self.app.cfg["timing"])
         self.app.cfg["level"] = "gelismis"
         self.app.cfg["timing"].update(assembly_bell=True, assembly_keep_student=True, assembly_time="08:15",
                                       assembly_name="Bayrak")
-        s = SettingsWindow(self.win, self.app)
+        s = self._settings_page()
         try:
             s._ensure_built("Ders Saatleri")
             s.update()

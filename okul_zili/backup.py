@@ -88,7 +88,7 @@ def restore_backup(path, skipped=None) -> dict:
                             log.warning("Ses dosyası geri yüklenemedi (kullanımda olabilir): %s: %s", f.name, exc)
                             if skipped is not None:
                                 skipped.append(f.name)
-                _copy_replace(src_lib / "kutuphane.json", dest / "kutuphane.json")
-                library._library = None   # yeni listeyle yeniden yüklensin
+                library.get_library().reload_with(
+                    lambda: _copy_replace(src_lib / "kutuphane.json", dest / "kutuphane.json"))
     log.info("Tam yedek geri yüklendi: %s", path)
     return cfg
